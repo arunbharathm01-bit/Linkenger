@@ -1,0 +1,54 @@
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useForm } from 'react-hook-form';
+import { FcGoogle } from 'react-icons/fc';
+import { Link, useNavigate } from 'react-router-dom';
+import { z } from 'zod';
+import Button from '../components/common/Button.jsx';
+import Input from '../components/common/Input.jsx';
+import { notify } from '../components/common/Toast';
+import { registerWithEmail, signInWithGoogle } from '../services/authService';
+
+const schema = z.object({
+  displayName: z.string().min(2),
+  email: z.string().email(),
+  password: z.string().min(6),
+  remember: z.boolean().default(true),
+});
+
+export default function Register() {
+  const navigate = useNavigate();
+  const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm({ resolver: zodResolver(schema), defaultValues: { remember: true } });
+
+  async function submit(values) {
+    try {
+      await registerWithEmail(values);
+      navigate('/app/home', { replace: true });
+    } catch (error) {
+      notify.error(error.message);
+    }
+  }
+
+  async function google() {
+    try {
+      await signInWithGoogle(true);
+      navigate('/app/home', { replace: true });
+    } catch (error) {
+      notify.error(error.message);
+    }
+  }
+
+  return (
+    <div className="glass rounded-3xl p-6">
+      <h1 className="text-2xl font-bold text-white">Create your account</h1>
+      <form onSubmit={handleSubmit(submit)} className="mt-6 space-y-4">
+        <Input label="Display name" error={errors.displayName?.message} {...register('displayName')} />
+        <Input label="Email" type="email" error={errors.email?.message} {...register('email')} />
+        <Input label="Password" type="password" error={errors.password?.message} {...register('password')} />
+        <label className="flex items-center gap-2 text-sm text-slate-300"><input type="checkbox" {...register('remember')} /> Keep me signed in</label>
+        <Button className="w-full" isLoading={isSubmitting}>Register</Button>
+      </form>
+      <Button variant="secondary" className="mt-3 w-full" onClick={google}><FcGoogle /> Continue with Google</Button>
+      <p className="mt-5 text-center text-sm text-slate-400">Already have an account? <Link to="/login" className="text-brand-400">Login</Link></p>
+    </div>
+  );
+}

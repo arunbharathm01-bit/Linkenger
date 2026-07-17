@@ -1,0 +1,39 @@
+import { Link, useParams } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import Avatar from '../components/common/Avatar.jsx';
+import Badge from '../components/common/Badge.jsx';
+import Button from '../components/common/Button.jsx';
+import { useAuth } from '../contexts/AuthContext.jsx';
+import { watchUser } from '../services/userService';
+
+export default function Profile() {
+  const { uid } = useParams();
+  const { user } = useAuth();
+  const [profile, setProfile] = useState(user);
+  const targetUid = uid || user.uid;
+
+  useEffect(() => watchUser(targetUid, setProfile), [targetUid]);
+
+  return (
+    <div className="glass rounded-3xl p-6">
+      <div className="h-48 rounded-3xl bg-gradient-to-r from-brand-500/40 to-teal-400/20" style={profile?.coverURL ? { backgroundImage: `url(${profile.coverURL})`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined} />
+      <div className="-mt-10 flex flex-wrap items-end justify-between gap-3 px-4">
+        <div className="flex items-end gap-4">
+          <Avatar src={profile?.photoURL} name={profile?.displayName} size="lg" status={profile?.status} />
+          <div className="pb-2">
+            <h1 className="text-3xl font-black text-white">{profile?.displayName}</h1>
+            <p className="text-slate-400">@{profile?.username} · {profile?.country || 'Earth'}</p>
+          </div>
+        </div>
+        {targetUid === user.uid ? <Link to="/app/profile/edit"><Button>Edit Profile</Button></Link> : null}
+      </div>
+      <p className="mt-4 max-w-3xl text-slate-300">{profile?.bio}</p>
+      <div className="mt-4 flex flex-wrap gap-2">
+        <Badge>{profile?.role}</Badge>
+        <Badge tone="green">{profile?.status}</Badge>
+        <Badge tone="slate">{profile?.friends?.length || 0} friends</Badge>
+        <Badge tone="slate">{profile?.rooms?.length || 0} rooms</Badge>
+      </div>
+    </div>
+  );
+}
