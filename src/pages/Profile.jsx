@@ -4,15 +4,21 @@ import Avatar from '../components/common/Avatar.jsx';
 import Badge from '../components/common/Badge.jsx';
 import Button from '../components/common/Button.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
-import { watchUser } from '../services/userService';
+import { watchPublicUser } from '../services/userService';
 
 export default function Profile() {
   const { uid } = useParams();
   const { user } = useAuth();
   const [profile, setProfile] = useState(user);
-  const targetUid = uid || user.uid;
+  const targetUid = uid || user?.uid;
 
-  useEffect(() => watchUser(targetUid, setProfile), [targetUid]);
+  useEffect(() => {
+    if (!uid) {
+      setProfile(user);
+      return undefined;
+    }
+    return watchPublicUser(targetUid, setProfile);
+  }, [targetUid, uid, user]);
 
   return (
     <div className="glass rounded-3xl p-6">
@@ -31,8 +37,8 @@ export default function Profile() {
       <div className="mt-4 flex flex-wrap gap-2">
         <Badge>{profile?.role}</Badge>
         <Badge tone="green">{profile?.status}</Badge>
-        <Badge tone="slate">{profile?.friends?.length || 0} friends</Badge>
-        <Badge tone="slate">{profile?.rooms?.length || 0} rooms</Badge>
+        <Badge tone="slate">{profile?.friends?.length ?? '—'} friends</Badge>
+        <Badge tone="slate">{profile?.rooms?.length ?? '—'} rooms</Badge>
       </div>
     </div>
   );

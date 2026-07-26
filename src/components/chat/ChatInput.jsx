@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { FileUp, Gift, Image, Mic, Send, Smile, X } from 'lucide-react';
+import { Gift, Image, Mic, Send, Smile, X } from 'lucide-react';
 import Button from '../common/Button.jsx';
 import EmojiPicker from './EmojiPicker.jsx';
 import { uploadAttachment } from '../../services/storageService';
@@ -17,27 +17,38 @@ export default function ChatInput({ roomId, user, disabled, replyTo, editing, on
   }, [editing]);
 
   useEffect(() => {
-    if (!onTyping || !text) return undefined;
+    if (disabled) {
+      onTyping?.(false);
+      return;
+    }
+    if (!onTyping) return undefined;
+    if (!text.trim()) {
+      onTyping(false);
+      return undefined;
+    }
     onTyping(true);
     const id = window.setTimeout(() => onTyping(false), 1200);
     return () => window.clearTimeout(id);
-  }, [text, onTyping]);
+  }, [text, onTyping, disabled]);
+
+  useEffect(() => {
+    setText('');
+    setFiles([]);
+    setEmojiOpen(false);
+    onTyping?.(false);
+    // Changing rooms must not carry an unsent message or typing state into the next chat.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [roomId]);
 
   async function handleSubmit(event) {
     event.preventDefault();
-    if (!text.trim() && !files.length) return;
+    if (disabled || uploading || !user || (!text.trim() && !files.length)) return;
     try {
       setUploading(true);
       if (editing) {
         await onEdit(editing.id, text);
       } else {
-        const attachments = await Promise.all(
-          files.map(async (file) => ({
-            name: file.name,
-            type: file.type,
-            url: await uploadAttachment(roomId, user.uid, file),
-          })),
-        );
+        const attachments = await Promise.all(files.map((file) => uploadAttachment(roomId, user.uid, file)));
         await onSend(text, attachments);
       }
       setText('');
@@ -58,24 +69,23 @@ export default function ChatInput({ roomId, user, disabled, replyTo, editing, on
           <button type="button" onClick={onCancelReply}><X size={16} /></button>
         </div>
       ) : null}
-      {files.length ? <div className="mb-2 text-xs text-slate-400">{files.length} attachment selected</div> : null}
-      <div className="relative flex items-end gap-2">
+      {files.length ? <div className="mb-2 text-xs text-slate-400">{files.length} image{files.length === 1 ? '' : 's'} selected</div> : null}
+      <div className="relative flex flex-wrap items-end gap-2 sm:flex-nowrap">
         {emojiOpen ? <div className="absolute bottom-14 left-0 z-20"><EmojiPicker onSelect={(emoji) => setText((item) => `${item}${emoji}`)} /></div> : null}
-        <Button type="button" variant="ghost" className="h-11 w-11 px-0" onClick={() => setEmojiOpen((item) => !item)} aria-label="Emoji picker"><Smile size={18} /></Button>
-        <Button type="button" variant="ghost" className="h-11 w-11 px-0" onClick={() => fileRef.current?.click()} aria-label="Upload image"><Image size={18} /></Button>
-        <Button type="button" variant="ghost" className="h-11 w-11 px-0" onClick={() => fileRef.current?.click()} aria-label="Upload file"><FileUp size={18} /></Button>
-        <Button type="button" variant="ghost" className="h-11 w-11 px-0" onClick={() => notify.info('GIF search can be connected to Giphy or Tenor.')} aria-label="GIF"><Gift size={18} /></Button>
+        <Button type="button" variant="ghost" className="h-11 w-11 px-0" disabled={disabled || uploading} onClick={() => setEmojiOpen((item) => !item)} aria-label="Emoji picker"><Smile size={18} /></Button>
+        <Button type="button" variant="ghost" className="h-11 w-11 px-0" disabled={disabled || uploading || Boolean(editing)} onClick={() => fileRef.current?.click()} aria-label="Upload image"><Image size={18} /></Button>
+        <Button type="button" variant="ghost" className="h-11 w-11 px-0" disabled={disabled || uploading} onClick={() => notify.info('GIF search can be connected to Giphy or Tenor.')} aria-label="GIF"><Gift size={18} /></Button>
         <textarea
-          className="field max-h-40 min-h-11 flex-1 resize-none py-3"
+          className="field order-first max-h-40 min-h-11 w-full flex-none resize-none py-3 sm:order-none sm:w-auto sm:flex-1"
           value={text}
           onChange={(event) => setText(event.target.value)}
           placeholder={disabled ? 'Muted users cannot send messages' : 'Message this room'}
-          disabled={disabled}
+          disabled={disabled || uploading}
           rows={1}
         />
-        <Button type="button" variant="ghost" className="h-11 w-11 px-0" onClick={() => notify.info('Voice messages are ready for backend media processing.')} aria-label="Voice"><Mic size={18} /></Button>
+        <Button type="button" variant="ghost" className="h-11 w-11 px-0" disabled={disabled || uploading} onClick={() => notify.info('Voice messages are ready for backend media processing.')} aria-label="Voice"><Mic size={18} /></Button>
         <Button type="submit" isLoading={uploading} disabled={disabled} className="h-11 w-11 px-0" aria-label="Send"><Send size={18} /></Button>
-        <input ref={fileRef} type="file" multiple hidden onChange={(event) => setFiles(Array.from(event.target.files || []))} />
+        <input ref={fileRef} type="file" accept="image/*" multiple hidden disabled={disabled || uploading || Boolean(editing)} onChange={(event) => { setFiles(Array.from(event.target.files || [])); event.target.value = ''; }} />
       </div>
     </form>
   );

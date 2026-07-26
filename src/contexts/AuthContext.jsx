@@ -12,8 +12,12 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     let unwatchProfile = () => {};
+    let authEpoch = 0;
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      const currentEpoch = ++authEpoch;
       unwatchProfile();
+      unwatchProfile = () => {};
+      setLoading(true);
       setFirebaseUser(user);
       if (!user) {
         setProfile(null);
@@ -21,15 +25,28 @@ export function AuthProvider({ children }) {
         return;
       }
 
-      const ensured = await ensureUserDocument(user);
-      if (ensured?.isBanned) {
-        setProfile(ensured);
+      setProfile(null);
+      try {
+        const ensured = await ensureUserDocument(user);
+        if (currentEpoch !== authEpoch) return;
+        const nextProfile = { id: user.uid, ...ensured };
+        if (ensured?.isBanned) {
+          setProfile(nextProfile);
+          setLoading(false);
+          return;
+        }
+        setProfile(nextProfile);
+        unwatchProfile = watchUser(user.uid, setProfile);
+      } catch (error) {
+        if (currentEpoch !== authEpoch) return;
+        console.error('Could not load the signed-in user profile.', error);
+        setProfile(null);
       }
-      unwatchProfile = watchUser(user.uid, setProfile);
       setLoading(false);
     });
 
     return () => {
+      authEpoch += 1;
       unwatchProfile();
       unsubscribe();
     };

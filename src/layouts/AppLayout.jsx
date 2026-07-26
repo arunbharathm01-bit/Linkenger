@@ -7,8 +7,8 @@ export default function AppLayout() {
   const [open, setOpen] = useState(false);
 
   return (
-    <div className="flex min-h-screen text-slate-100">
-      {open ? <button aria-label="Close menu" className="fixed inset-0 z-30 bg-slate-950/60 lg:hidden" onClick={() => setOpen(false)} /> : null}
+    <div className="flex min-h-dvh text-slate-100">
+      {open ? <button type="button" aria-label="Close menu" className="fixed inset-0 z-30 bg-slate-950/60 lg:hidden" onClick={() => setOpen(false)} /> : null}
       <Sidebar open={open} onNavigate={() => setOpen(false)} />
       <div className="min-w-0 flex-1">
         <Navbar onMenu={() => setOpen(true)} />

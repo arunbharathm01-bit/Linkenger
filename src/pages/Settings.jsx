@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Button from '../components/common/Button.jsx';
 import { notify } from '../components/common/Toast';
 import { useAuth } from '../contexts/AuthContext.jsx';
@@ -8,7 +8,11 @@ import { updateProfile } from '../services/userService';
 export default function Settings() {
   const { user } = useAuth();
   const { darkMode, setDarkMode } = useTheme();
-  const [notificationsEnabled, setNotificationsEnabled] = useState(user.notificationsEnabled);
+  const [notificationsEnabled, setNotificationsEnabled] = useState(user?.notificationsEnabled ?? true);
+
+  useEffect(() => {
+    setNotificationsEnabled(user?.notificationsEnabled ?? true);
+  }, [user?.notificationsEnabled]);
   async function save() {
     await updateProfile(user.uid, { notificationsEnabled, theme: darkMode ? 'dark' : 'light' });
     notify.success('Settings saved.');

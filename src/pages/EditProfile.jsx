@@ -32,12 +32,16 @@ export default function EditProfile() {
     },
   });
   async function submit(values) {
-    const [photoURL, coverURL] = await Promise.all([
-      avatar ? uploadAvatar(user.uid, avatar) : Promise.resolve(undefined),
-      cover ? uploadCover(user.uid, cover) : Promise.resolve(undefined),
-    ]);
-    await updateProfile(user.uid, { ...values, ...(photoURL ? { photoURL } : {}), ...(coverURL ? { coverURL } : {}) });
-    notify.success('Profile saved.');
+    try {
+      const [photoURL, coverURL] = await Promise.all([
+        avatar ? uploadAvatar(user.uid, avatar) : Promise.resolve(undefined),
+        cover ? uploadCover(user.uid, cover) : Promise.resolve(undefined),
+      ]);
+      await updateProfile(user.uid, { ...values, ...(photoURL ? { photoURL } : {}), ...(coverURL ? { coverURL } : {}) });
+      notify.success('Profile saved.');
+    } catch (error) {
+      notify.error(error.message || 'Unable to save the profile.');
+    }
   }
   return (
     <div className="glass mx-auto max-w-2xl rounded-3xl p-6">

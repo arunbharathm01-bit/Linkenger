@@ -15,6 +15,12 @@ import {
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 
+function roomItems(snapshot) {
+  return snapshot.docs
+    .map((item) => ({ id: item.id, ...item.data() }))
+    .sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
+}
+
 export function watchRooms(callback) {
   const q = query(collection(db, 'rooms'), orderBy('createdAt', 'desc'), limit(50));
   return onSnapshot(q, (snapshot) => {
@@ -23,10 +29,38 @@ export function watchRooms(callback) {
 }
 
 export function watchPublicRooms(callback) {
-  const q = query(collection(db, 'rooms'), where('visibility', '==', 'public'), orderBy('createdAt', 'desc'), limit(50));
+  const q = query(collection(db, 'rooms'), where('visibility', '==', 'public'), limit(50));
   return onSnapshot(q, (snapshot) => {
-    callback(snapshot.docs.map((item) => ({ id: item.id, ...item.data() })));
+    callback(roomItems(snapshot));
   });
+}
+
+export function watchAccessibleRooms(uid, callback) {
+  if (!uid) {
+    callback([]);
+    return () => {};
+  }
+
+  let publicRooms = [];
+  let memberRooms = [];
+  const emit = () => {
+    const rooms = new Map([...publicRooms, ...memberRooms].map((room) => [room.id, room]));
+    callback([...rooms.values()].sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0)));
+  };
+  const publicQuery = query(collection(db, 'rooms'), where('visibility', '==', 'public'), limit(50));
+  const memberQuery = query(collection(db, 'rooms'), where('members', 'array-contains', uid), limit(50));
+  const unsubscribePublic = onSnapshot(publicQuery, (snapshot) => {
+    publicRooms = roomItems(snapshot);
+    emit();
+  });
+  const unsubscribeMembers = onSnapshot(memberQuery, (snapshot) => {
+    memberRooms = roomItems(snapshot);
+    emit();
+  });
+  return () => {
+    unsubscribePublic();
+    unsubscribeMembers();
+  };
 }
 
 export function watchRoom(roomId, callback) {

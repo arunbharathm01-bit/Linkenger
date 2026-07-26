@@ -3,11 +3,11 @@ import Button from '../components/common/Button.jsx';
 import RoomCard from '../components/rooms/RoomCard.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { useRealtimeSubscription } from '../hooks/useCollection';
-import { joinRoom, leaveRoom, watchRooms } from '../services/roomService';
+import { joinRoom, leaveRoom, watchAccessibleRooms } from '../services/roomService';
 
 export default function Rooms() {
   const { user } = useAuth();
-  const { data: rooms } = useRealtimeSubscription((setData) => watchRooms(setData), []);
+  const { data: rooms } = useRealtimeSubscription((setData) => watchAccessibleRooms(user?.uid, setData), [user?.uid]);
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">

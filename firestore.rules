@@ -9,8 +9,14 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/users/$(uid));
     }
 
+    function isTrustedAdminIdentity() {
+      return signedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == 'arunbharathm01@gmail.com';
+    }
+
     function isAdmin() {
-      return signedIn() && userDoc(request.auth.uid).data.role == 'admin';
+      return isTrustedAdminIdentity() && userDoc(request.auth.uid).data.role == 'admin';
     }
 
     function isModerator() {
@@ -19,6 +25,19 @@ service cloud.firestore {
 
     function isSelf(uid) {
       return signedIn() && request.auth.uid == uid;
+    }
+
+    function hasTrustedInitialRole() {
+      return (isTrustedAdminIdentity() && request.resource.data.role == 'admin')
+        || (!isTrustedAdminIdentity() && request.resource.data.role == 'user');
+    }
+
+    function canClaimTrustedAdminRole(uid) {
+      return isSelf(uid)
+        && isTrustedAdminIdentity()
+        && resource.data.role == 'user'
+        && request.resource.data.role == 'admin'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'status', 'lastSeen']);
     }
 
     function isSafeSelfProfileUpdate() {
@@ -40,16 +59,174 @@ service cloud.firestore {
       ]);
     }
 
+    function isValidPublicUser(uid) {
+      return request.resource.data.keys().hasAll([
+          'uid', 'username', 'displayName', 'photoURL', 'coverURL', 'bio',
+          'role', 'status', 'country', 'createdAt', 'lastSeen'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'uid', 'username', 'displayName', 'photoURL', 'coverURL', 'bio',
+          'role', 'status', 'country', 'createdAt', 'lastSeen', 'updatedAt'
+        ])
+        && request.resource.data.uid == uid
+        && request.resource.data.username is string
+        && request.resource.data.username.size() >= 2
+        && request.resource.data.username.size() <= 18
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() >= 2
+        && request.resource.data.displayName.size() <= 50
+        && request.resource.data.photoURL is string
+        && request.resource.data.photoURL.size() <= 2048
+        && request.resource.data.coverURL is string
+        && request.resource.data.coverURL.size() <= 2048
+        && request.resource.data.bio is string
+        && request.resource.data.bio.size() <= 220
+        && request.resource.data.role in ['user', 'moderator', 'admin']
+        && request.resource.data.status in ['online', 'away', 'busy', 'offline']
+        && request.resource.data.country is string
+        && request.resource.data.country.size() <= 60
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.lastSeen is timestamp
+        && (!('updatedAt' in request.resource.data) || request.resource.data.updatedAt is timestamp);
+    }
+
+    function isSafePublicUserUpdate(uid) {
+      return isValidPublicUser(uid)
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'username', 'displayName', 'photoURL', 'coverURL', 'bio', 'status',
+          'country', 'lastSeen', 'updatedAt'
+        ]);
+    }
+
     function notMutedOrBanned() {
       return signedIn()
         && userDoc(request.auth.uid).data.isMuted != true
         && userDoc(request.auth.uid).data.isBanned != true;
     }
 
+    function isRoomMember(room) {
+      return signedIn() && request.auth.uid in room.data.members;
+    }
+
+    function isValidRoomData() {
+      return request.resource.data.keys().hasAll([
+          'name', 'description', 'visibility', 'bannerURL', 'ownerId',
+          'ownerName', 'moderators', 'members', 'pinnedMessages', 'typing',
+          'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'name', 'description', 'visibility', 'bannerURL', 'ownerId',
+          'ownerName', 'moderators', 'members', 'pinnedMessages', 'typing',
+          'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 2
+        && request.resource.data.name.size() <= 60
+        && request.resource.data.description is string
+        && request.resource.data.description.size() >= 8
+        && request.resource.data.description.size() <= 500
+        && request.resource.data.visibility in ['public', 'private']
+        && request.resource.data.bannerURL is string
+        && request.resource.data.bannerURL.size() <= 2048
+        && request.resource.data.ownerId is string
+        && request.resource.data.ownerName is string
+        && request.resource.data.ownerName.size() <= 50
+        && request.resource.data.moderators is list
+        && request.resource.data.moderators.size() <= 20
+        && request.resource.data.members is list
+        && request.resource.data.members.size() > 0
+        && request.resource.data.members.size() <= 500
+        && request.resource.data.pinnedMessages is list
+        && request.resource.data.pinnedMessages.size() <= 100
+        && request.resource.data.typing is map
+        && request.resource.data.typing.size() <= 100
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp;
+    }
+
+    function isRoomOwnerContentUpdate() {
+      return isValidRoomData()
+        && request.resource.data.ownerId == resource.data.ownerId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'name', 'description', 'visibility', 'bannerURL', 'moderators',
+          'pinnedMessages', 'updatedAt'
+        ]);
+    }
+
+    function isTypingOnlyUpdate() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['typing'])
+        && request.resource.data.typing is map
+        && request.resource.data.typing.size() <= 100
+        && request.resource.data.typing.diff(resource.data.get('typing', {})).affectedKeys().hasOnly([request.auth.uid]);
+    }
+
+    function isJoinRoomUpdate() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members'])
+        && request.auth.uid in request.resource.data.members
+        && !(request.auth.uid in resource.data.members)
+        && request.resource.data.members is list
+        && request.resource.data.members.size() <= 500;
+    }
+
+    function isLeaveRoomUpdate() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members'])
+        && !(request.auth.uid in request.resource.data.members)
+        && request.auth.uid in resource.data.members
+        && request.resource.data.members is list;
+    }
+
+    function hasValidMessageAuthor() {
+      return request.resource.data.authorId == request.auth.uid
+        && request.resource.data.authorRole == userDoc(request.auth.uid).data.role
+        && request.resource.data.text is string
+        && request.resource.data.attachments is list
+        && request.resource.data.reactions is map
+        && request.resource.data.seenBy is list;
+    }
+
+    function isOwnMessageEdit() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'editedAt'])
+        && request.resource.data.text is string;
+    }
+
+    function isOwnMessageSoftDelete() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'attachments', 'deletedAt'])
+        && request.resource.data.text == ''
+        && request.resource.data.attachments is list
+        && request.resource.data.attachments.size() == 0;
+    }
+
+    function isPrivateChatActivityUpdate() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastMessage', 'updatedAt'])
+        && request.resource.data.lastMessage is string;
+    }
+
+    function isFriendAcceptanceFor(uid) {
+      return signedIn()
+        && request.auth.uid != uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['friends'])
+        && request.resource.data.friends.size() == resource.data.friends.size() + 1
+        && request.resource.data.friends.hasAll(resource.data.friends)
+        && request.auth.uid in request.resource.data.friends
+        && getAfter(/databases/$(database)/documents/friendRequests/$(uid + '_' + request.auth.uid)).data.status == 'accepted';
+    }
+
     match /users/{uid} {
+      allow read: if isSelf(uid) || isAdmin();
+      allow create: if isSelf(uid) && request.resource.data.uid == uid && hasTrustedInitialRole();
+      allow update: if (isSelf(uid) && isSafeSelfProfileUpdate()) || canClaimTrustedAdminRole(uid) || isFriendAcceptanceFor(uid) || isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    match /publicUsers/{uid} {
       allow read: if signedIn();
-      allow create: if isSelf(uid);
-      allow update: if (isSelf(uid) && isSafeSelfProfileUpdate()) || isAdmin();
+      allow create: if isSelf(uid)
+        && isValidPublicUser(uid)
+        && request.resource.data.role == getAfter(/databases/$(database)/documents/users/$(uid)).data.role;
+      allow update: if isAdmin() || (isSelf(uid) && isSafePublicUserUpdate(uid));
       allow delete: if isAdmin();
     }
 
@@ -57,37 +234,100 @@ service cloud.firestore {
       allow read: if isAdmin()
         || signedIn() && resource.data.visibility == 'public'
         || signedIn() && request.auth.uid in resource.data.members;
-      allow create: if signedIn() && request.resource.data.ownerId == request.auth.uid;
-      allow update: if signedIn() && (request.auth.uid == resource.data.ownerId || isModerator());
+      allow create: if signedIn()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.auth.uid in request.resource.data.members
+        && isValidRoomData();
+      allow update: if signedIn() && (
+        (request.auth.uid == resource.data.ownerId && isRoomOwnerContentUpdate())
+        || isModerator()
+        || (isRoomMember(resource) && isTypingOnlyUpdate())
+        || (resource.data.visibility == 'public' && isJoinRoomUpdate())
+        || (isRoomMember(resource) && isLeaveRoomUpdate())
+      );
       allow delete: if isAdmin() || (signedIn() && request.auth.uid == resource.data.ownerId);
     }
 
     match /messages/{messageId} {
       allow read: if signedIn();
-      allow create: if notMutedOrBanned() && request.resource.data.authorId == request.auth.uid;
-      allow update: if signedIn() && (request.auth.uid == resource.data.authorId || isModerator());
+      allow create: if notMutedOrBanned() && hasValidMessageAuthor();
+      allow update: if signedIn() && (
+        (request.auth.uid == resource.data.authorId && (isOwnMessageEdit() || isOwnMessageSoftDelete()))
+        || isModerator()
+      );
       allow delete: if signedIn() && (request.auth.uid == resource.data.authorId || isModerator());
+
+      match /reactions/{reactionId} {
+        allow read: if signedIn();
+        allow create: if notMutedOrBanned()
+          && request.resource.data.keys().hasOnly(['uid', 'emoji', 'roomId', 'createdAt'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.emoji is string
+          && request.resource.data.emoji.size() > 0
+          && request.resource.data.emoji.size() <= 32
+          && reactionId == request.auth.uid + '_' + request.resource.data.emoji
+          && request.resource.data.roomId == get(/databases/$(database)/documents/messages/$(messageId)).data.roomId
+          && request.resource.data.createdAt is timestamp;
+        allow delete: if signedIn() && request.auth.uid == resource.data.uid;
+      }
     }
 
     match /privateChats/{chatId} {
-      allow read, update: if isAdmin() || signedIn() && request.auth.uid in resource.data.members;
+      allow read: if isAdmin() || signedIn() && request.auth.uid in resource.data.members;
+      allow update: if isAdmin() || signedIn()
+        && request.auth.uid in resource.data.members
+        && isPrivateChatActivityUpdate();
       allow create: if signedIn() && request.auth.uid in request.resource.data.members;
       allow delete: if isAdmin();
 
       match /messages/{messageId} {
         allow read: if isAdmin() || signedIn() && request.auth.uid in get(/databases/$(database)/documents/privateChats/$(chatId)).data.members;
         allow create: if notMutedOrBanned()
-          && request.resource.data.authorId == request.auth.uid
+          && hasValidMessageAuthor()
           && request.auth.uid in get(/databases/$(database)/documents/privateChats/$(chatId)).data.members;
-        allow update, delete: if isAdmin() || signedIn()
+        allow update: if isAdmin() || signedIn()
+          && request.auth.uid in get(/databases/$(database)/documents/privateChats/$(chatId)).data.members
+          && ((request.auth.uid == resource.data.authorId && (isOwnMessageEdit() || isOwnMessageSoftDelete())) || isModerator());
+        allow delete: if isAdmin() || signedIn()
           && (request.auth.uid == resource.data.authorId || isModerator())
           && request.auth.uid in get(/databases/$(database)/documents/privateChats/$(chatId)).data.members;
+
+        match /reactions/{reactionId} {
+          allow read: if isAdmin() || signedIn()
+            && request.auth.uid in get(/databases/$(database)/documents/privateChats/$(chatId)).data.members;
+          allow create: if notMutedOrBanned()
+            && request.auth.uid in get(/databases/$(database)/documents/privateChats/$(chatId)).data.members
+            && request.resource.data.keys().hasOnly(['uid', 'emoji', 'chatId', 'createdAt'])
+            && request.resource.data.uid == request.auth.uid
+            && request.resource.data.emoji is string
+            && request.resource.data.emoji.size() > 0
+            && request.resource.data.emoji.size() <= 32
+            && reactionId == request.auth.uid + '_' + request.resource.data.emoji
+            && request.resource.data.chatId == chatId
+            && request.resource.data.createdAt is timestamp;
+          allow delete: if signedIn()
+            && request.auth.uid in get(/databases/$(database)/documents/privateChats/$(chatId)).data.members
+            && request.auth.uid == resource.data.uid;
+        }
       }
     }
 
     match /notifications/{notificationId} {
-      allow read, update, delete: if signedIn() && request.auth.uid == resource.data.userId;
-      allow create: if signedIn();
+      allow read, delete: if signedIn() && request.auth.uid == resource.data.userId;
+      allow update: if signedIn()
+        && request.auth.uid == resource.data.userId
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read', 'readAt'])
+        && request.resource.data.read is bool
+        && request.resource.data.readAt is timestamp;
+      allow create: if signedIn()
+        && notificationId == request.auth.uid + '_' + request.resource.data.userId
+        && request.resource.data.userId != request.auth.uid
+        && request.resource.data.type == 'friend-request'
+        && request.resource.data.entityId == notificationId
+        && request.resource.data.read == false
+        && getAfter(/databases/$(database)/documents/friendRequests/$(notificationId)).data.from == request.auth.uid
+        && getAfter(/databases/$(database)/documents/friendRequests/$(notificationId)).data.to == request.resource.data.userId
+        && getAfter(/databases/$(database)/documents/friendRequests/$(notificationId)).data.status == 'pending';
     }
 
     match /reports/{reportId} {
@@ -97,8 +337,22 @@ service cloud.firestore {
 
     match /friendRequests/{requestId} {
       allow read: if signedIn() && (request.auth.uid == resource.data.to || request.auth.uid == resource.data.from);
-      allow create: if signedIn() && request.resource.data.from == request.auth.uid;
-      allow update, delete: if signedIn() && (request.auth.uid == resource.data.to || request.auth.uid == resource.data.from);
+      allow create: if signedIn()
+        && request.resource.data.from == request.auth.uid
+        && request.resource.data.to != request.auth.uid
+        && request.resource.data.status == 'pending'
+        && requestId == request.auth.uid + '_' + request.resource.data.to;
+      allow update: if signedIn()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && (
+          (request.auth.uid == resource.data.to
+            && resource.data.status == 'pending'
+            && request.resource.data.status in ['accepted', 'rejected'])
+          || (request.auth.uid == resource.data.from
+            && resource.data.status == 'rejected'
+            && request.resource.data.status == 'pending')
+        );
+      allow delete: if signedIn() && (request.auth.uid == resource.data.to || request.auth.uid == resource.data.from);
     }
   }
 }

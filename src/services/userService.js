@@ -10,9 +10,9 @@ import {
   orderBy,
   query,
   serverTimestamp,
-  setDoc,
   updateDoc,
   where,
+  writeBatch,
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { MOCK_ADMIN_EMAILS } from '../config/admins';
@@ -22,13 +22,34 @@ export function makeUsername(user) {
   return source.toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 18) || `user${Date.now()}`;
 }
 
+function publicProfile(profile) {
+  return {
+    uid: profile.uid,
+    username: profile.username,
+    displayName: profile.displayName,
+    photoURL: profile.photoURL || '',
+    coverURL: profile.coverURL || '',
+    bio: profile.bio || '',
+    role: profile.role || 'user',
+    status: profile.status || 'offline',
+    country: profile.country || '',
+    createdAt: profile.createdAt || serverTimestamp(),
+    lastSeen: profile.lastSeen || serverTimestamp(),
+  };
+}
+
+function publicProfileUpdates(data) {
+  const keys = ['username', 'displayName', 'photoURL', 'coverURL', 'bio', 'status', 'country'];
+  return Object.fromEntries(keys.filter((key) => key in data).map((key) => [key, data[key]]));
+}
+
 export async function ensureUserDocument(user, overrides = {}) {
   if (!user) return null;
 
   const ref = doc(db, 'users', user.uid);
   const snapshot = await getDoc(ref);
   const email = user.email?.toLowerCase() || '';
-  const role = MOCK_ADMIN_EMAILS.includes(email) ? 'admin' : 'user';
+  const role = user.emailVerified && MOCK_ADMIN_EMAILS.includes(email) ? 'admin' : 'user';
 
   if (!snapshot.exists()) {
     const profile = {
@@ -53,7 +74,10 @@ export async function ensureUserDocument(user, overrides = {}) {
       notificationsEnabled: true,
       ...overrides,
     };
-    await setDoc(ref, profile);
+    const batch = writeBatch(db);
+    batch.set(ref, profile);
+    batch.set(doc(db, 'publicUsers', user.uid), publicProfile(profile));
+    await batch.commit();
     return profile;
   }
 
@@ -62,8 +86,12 @@ export async function ensureUserDocument(user, overrides = {}) {
     lastSeen: serverTimestamp(),
     ...(role === 'admin' && snapshot.data().role !== 'admin' ? { role: 'admin' } : {}),
   };
-  await updateDoc(ref, updates);
-  return { ...snapshot.data(), ...updates };
+  const nextProfile = { ...snapshot.data(), ...updates };
+  const batch = writeBatch(db);
+  batch.update(ref, updates);
+  batch.set(doc(db, 'publicUsers', user.uid), publicProfile(nextProfile), { merge: true });
+  await batch.commit();
+  return nextProfile;
 }
 
 export function watchUser(uid, callback) {
@@ -80,40 +108,65 @@ export function watchUsers(callback, queryLimit = 80) {
   });
 }
 
+export function watchPublicUser(uid, callback) {
+  if (!uid) return () => {};
+  return onSnapshot(doc(db, 'publicUsers', uid), (snapshot) => {
+    callback(snapshot.exists() ? { id: snapshot.id, ...snapshot.data() } : null);
+  });
+}
+
 export function watchOnlineUsers(callback) {
-  const q = query(collection(db, 'users'), where('status', 'in', ['online', 'away', 'busy']));
+  const q = query(collection(db, 'publicUsers'), where('status', 'in', ['online', 'away', 'busy']));
   return onSnapshot(q, (snapshot) => {
     callback(snapshot.docs.map((item) => ({ id: item.id, ...item.data() })));
   });
 }
 
 export async function updateProfile(uid, data) {
-  await updateDoc(doc(db, 'users', uid), {
-    ...data,
-    updatedAt: serverTimestamp(),
-  });
+  const batch = writeBatch(db);
+  batch.update(doc(db, 'users', uid), { ...data, updatedAt: serverTimestamp() });
+  const publicUpdates = publicProfileUpdates(data);
+  if (Object.keys(publicUpdates).length) {
+    batch.update(doc(db, 'publicUsers', uid), { ...publicUpdates, updatedAt: serverTimestamp() });
+  }
+  await batch.commit();
 }
 
 export async function setPresence(uid, status) {
   if (!uid) return;
-  await updateDoc(doc(db, 'users', uid), {
-    status,
-    lastSeen: serverTimestamp(),
-  });
+  const batch = writeBatch(db);
+  batch.update(doc(db, 'users', uid), { status, lastSeen: serverTimestamp() });
+  batch.update(doc(db, 'publicUsers', uid), { status, lastSeen: serverTimestamp() });
+  await batch.commit();
 }
 
 export async function adminUpdateUser(uid, updates) {
-  await updateDoc(doc(db, 'users', uid), {
-    ...updates,
-    updatedAt: serverTimestamp(),
-  });
+  const batch = writeBatch(db);
+  batch.update(doc(db, 'users', uid), { ...updates, updatedAt: serverTimestamp() });
+  const publicUpdates = { ...publicProfileUpdates(updates), ...(updates.role ? { role: updates.role } : {}) };
+  if (Object.keys(publicUpdates).length) {
+    batch.update(doc(db, 'publicUsers', uid), { ...publicUpdates, updatedAt: serverTimestamp() });
+  }
+  await batch.commit();
+}
+
+export async function fetchUsersByIds(uids = []) {
+  const unique = [...new Set(uids.filter(Boolean))];
+  if (!unique.length) return [];
+  const profiles = await Promise.all(
+    unique.map(async (uid) => {
+      const snapshot = await getDoc(doc(db, 'publicUsers', uid));
+      return snapshot.exists() ? { id: snapshot.id, ...snapshot.data() } : null;
+    }),
+  );
+  return profiles.filter(Boolean);
 }
 
 export async function searchUsers(term) {
   const normalized = term.trim().toLowerCase();
   if (!normalized) return [];
   const q = query(
-    collection(db, 'users'),
+    collection(db, 'publicUsers'),
     where('username', '>=', normalized),
     where('username', '<=', `${normalized}\uf8ff`),
     limit(15),

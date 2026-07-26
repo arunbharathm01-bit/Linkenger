@@ -17,9 +17,13 @@ export default function RoomSettings() {
   const { register, handleSubmit, reset, formState: { isSubmitting } } = useForm({ resolver: zodResolver(schema) });
   useEffect(() => { getRoom(roomId).then((room) => reset(room)); }, [roomId, reset]);
   async function submit(values) {
-    const bannerURL = file ? await uploadRoomBanner(roomId, file) : undefined;
-    await updateRoom(roomId, { ...values, ...(bannerURL ? { bannerURL } : {}) });
-    notify.success('Room updated.');
+    try {
+      const bannerURL = file ? await uploadRoomBanner(roomId, file) : undefined;
+      await updateRoom(roomId, { ...values, ...(bannerURL ? { bannerURL } : {}) });
+      notify.success('Room updated.');
+    } catch (error) {
+      notify.error(error.message || 'Unable to update the room.');
+    }
   }
   return (
     <div className="glass mx-auto max-w-2xl rounded-3xl p-6">

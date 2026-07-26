@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { LogOut } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { NavLink } from 'react-router-dom';
@@ -6,15 +7,33 @@ import { useAuth } from '../../contexts/AuthContext.jsx';
 import { logout } from '../../services/authService';
 import Avatar from '../common/Avatar.jsx';
 
+function useDesktopLayout() {
+  const [isDesktop, setIsDesktop] = useState(() => (
+    typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches
+  ));
+
+  useEffect(() => {
+    const media = window.matchMedia('(min-width: 1024px)');
+    const update = () => setIsDesktop(media.matches);
+    update();
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
+
+  return isDesktop;
+}
+
 export default function Sidebar({ open, onNavigate }) {
   const { user, isAdmin } = useAuth();
   const items = isAdmin ? [...mainNav, ...adminNav] : mainNav;
+  const isDesktop = useDesktopLayout();
 
   return (
     <motion.aside
       initial={false}
-      animate={{ x: open ? 0 : -280 }}
-      className="fixed inset-y-0 left-0 z-40 w-72 border-r border-line bg-slate-950/90 p-4 backdrop-blur-xl lg:static lg:translate-x-0"
+      animate={{ x: isDesktop || open ? 0 : -288 }}
+      transition={{ duration: 0.2, ease: 'easeOut' }}
+      className={`fixed inset-y-0 left-0 z-40 flex w-72 flex-col border-r border-line bg-slate-950/90 p-4 backdrop-blur-xl lg:static ${!isDesktop && !open ? 'pointer-events-none' : ''}`}
     >
       <div className="mb-8 flex items-center gap-3">
         <div className="grid h-11 w-11 place-items-center rounded-2xl bg-brand-500 font-black text-white">C</div>
@@ -23,7 +42,7 @@ export default function Sidebar({ open, onNavigate }) {
           <p className="text-xs text-slate-400">Real-time rooms</p>
         </div>
       </div>
-      <nav className="space-y-1">
+      <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto">
         {items.map(({ label, to, icon: Icon }) => (
           <NavLink
             key={to}
@@ -38,7 +57,7 @@ export default function Sidebar({ open, onNavigate }) {
           </NavLink>
         ))}
       </nav>
-      <div className="absolute bottom-4 left-4 right-4">
+      <div className="mt-4">
         <div className="mb-3 flex items-center gap-3 rounded-2xl bg-white/5 p-3">
           <Avatar src={user?.photoURL} name={user?.displayName} status={user?.status} />
           <div className="min-w-0">
