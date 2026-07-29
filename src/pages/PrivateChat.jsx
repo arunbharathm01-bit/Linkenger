@@ -5,7 +5,7 @@ import Button from '../components/common/Button.jsx';
 import ChatInput from '../components/chat/ChatInput.jsx';
 import MessageCard from '../components/chat/MessageCard.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
-import { deletePrivateMessage, editPrivateMessage, reactToPrivateMessage, sendPrivateMessage, watchPrivateChats, watchPrivateMessageReactions, watchPrivateMessages } from '../services/chatService';
+import { deletePrivateMessage, editPrivateMessage, markPrivateMessageSeen, reactToPrivateMessage, sendPrivateMessage, watchPrivateChats, watchPrivateMessageReactions, watchPrivateMessages } from '../services/chatService';
 
 export default function PrivateChat() {
   const { chatId } = useParams();
@@ -33,6 +33,12 @@ export default function PrivateChat() {
     return () => unsubscribers.forEach((unsubscribe) => unsubscribe());
   }, [chatId, messages]);
   useEffect(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' }), [messages.length]);
+  useEffect(() => {
+    if (!chatId || !user?.uid) return;
+    messages
+      .filter((message) => message.authorId !== user.uid && !message.seenBy?.includes(user.uid))
+      .forEach((message) => markPrivateMessageSeen(chatId, message.id, user.uid).catch(() => {}));
+  }, [chatId, messages, user?.uid]);
 
   const active = chats.find((item) => item.id === chatId);
   const other = active ? Object.values(active.memberProfiles || {}).find((item) => item.uid !== user.uid) : null;

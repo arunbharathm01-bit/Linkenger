@@ -22,7 +22,7 @@ export default function Register() {
   async function submit(values) {
     try {
       await registerWithEmail(values);
-      navigate('/app/home', { replace: true });
+      navigate('/app/chat/main', { replace: true });
     } catch (error) {
       notify.error(error.message);
     }
@@ -31,7 +31,7 @@ export default function Register() {
   async function google() {
     try {
       await signInWithGoogle(true);
-      navigate('/app/home', { replace: true });
+      navigate('/app/chat/main', { replace: true });
     } catch (error) {
       notify.error(error.message);
     }

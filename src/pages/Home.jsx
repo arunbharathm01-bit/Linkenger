@@ -14,7 +14,7 @@ export default function Home() {
         <p className="text-sm text-brand-400">Welcome, @{user?.username}</p>
         <h1 className="mt-2 text-3xl font-black text-white">Jump into a room or catch up with friends.</h1>
         <div className="mt-5 flex flex-wrap gap-3">
-          <Link to="/app/chat"><Button icon={MessageCircle}>Open public chat</Button></Link>
+          <Link to="/app/chat/main"><Button icon={MessageCircle}>Open Main Room</Button></Link>
           <Link to="/app/rooms"><Button variant="secondary">Browse rooms</Button></Link>
         </div>
       </section>

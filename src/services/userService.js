@@ -59,7 +59,7 @@ export async function ensureUserDocument(user, overrides = {}) {
       email: user.email || '',
       photoURL: user.photoURL || '',
       coverURL: '',
-      bio: 'Hey, I am using Chatsite.',
+      bio: 'Hey, I am using Linkenger.',
       role,
       status: 'online',
       isMuted: false,

@@ -6,6 +6,7 @@ import { adminNav, mainNav } from '../../config/navigation';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { logout } from '../../services/authService';
 import Avatar from '../common/Avatar.jsx';
+import BrandLogo from '../common/BrandLogo.jsx';
 
 function useDesktopLayout() {
   const [isDesktop, setIsDesktop] = useState(() => (
@@ -35,13 +36,7 @@ export default function Sidebar({ open, onNavigate }) {
       transition={{ duration: 0.2, ease: 'easeOut' }}
       className={`fixed inset-y-0 left-0 z-40 flex w-72 flex-col border-r border-line bg-slate-950/90 p-4 backdrop-blur-xl lg:static ${!isDesktop && !open ? 'pointer-events-none' : ''}`}
     >
-      <div className="mb-8 flex items-center gap-3">
-        <div className="grid h-11 w-11 place-items-center rounded-2xl bg-brand-500 font-black text-white">C</div>
-        <div>
-          <p className="text-lg font-black text-white">Chatsite</p>
-          <p className="text-xs text-slate-400">Real-time rooms</p>
-        </div>
-      </div>
+      <div className="mb-8"><BrandLogo /></div>
       <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto">
         {items.map(({ label, to, icon: Icon }) => (
           <NavLink
@@ -52,7 +47,7 @@ export default function Sidebar({ open, onNavigate }) {
               `flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${isActive ? 'bg-brand-500/18 text-brand-400' : 'text-slate-300 hover:bg-white/7 hover:text-white'}`
             }
           >
-            <Icon size={18} />
+            <Icon size={20} strokeWidth={2.2} />
             {label}
           </NavLink>
         ))}
@@ -66,7 +61,7 @@ export default function Sidebar({ open, onNavigate }) {
           </div>
         </div>
         <button onClick={() => logout(user?.uid)} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-300 transition hover:bg-rose-500/10 hover:text-rose-300">
-          <LogOut size={18} />
+          <LogOut size={20} strokeWidth={2.2} />
           Logout
         </button>
       </div>

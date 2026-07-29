@@ -11,8 +11,8 @@ import OnlineUsers from '../components/chat/OnlineUsers.jsx';
 import ProfileModal from '../components/chat/ProfileModal.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { useOnlineUsers } from '../hooks/useOnlineUsers';
-import { deleteMessage, editMessage, reactToMessage, sendMessage, setTyping, watchMessageReactions, watchRoomMessages } from '../services/chatService';
-import { createRoom, watchPublicRooms, watchRoom } from '../services/roomService';
+import { deleteMessage, editMessage, markSeen, reactToMessage, sendMessage, setTyping, watchMessageReactions, watchRoomMessages } from '../services/chatService';
+import { MAIN_ROOM_ID, watchPublicRooms, watchRoom } from '../services/roomService';
 
 export default function PublicChat() {
   const { roomId } = useParams();
@@ -33,24 +33,8 @@ export default function PublicChat() {
   useEffect(() => watchPublicRooms(setRooms), []);
 
   useEffect(() => {
-    async function bootstrap() {
-      if (roomId) return;
-      if (rooms[0]?.id) {
-        navigate(`/app/chat/${rooms[0].id}`, { replace: true });
-        return;
-      }
-      if (!rooms.length && user?.uid) {
-        const created = await createRoom({
-          owner: user,
-          name: 'Lobby',
-          description: 'The default public room for everyone.',
-          visibility: 'public',
-        });
-        navigate(`/app/chat/${created.id}`, { replace: true });
-      }
-    }
-    bootstrap();
-  }, [roomId, rooms, user, navigate]);
+    if (!roomId) navigate(`/app/chat/${MAIN_ROOM_ID}`, { replace: true });
+  }, [roomId, navigate]);
 
   useEffect(() => watchRoom(roomId, setRoom), [roomId]);
   useEffect(() => watchRoomMessages(roomId, setMessages), [roomId]);
@@ -71,6 +55,13 @@ export default function PublicChat() {
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages.length]);
+
+  useEffect(() => {
+    if (!user?.uid) return;
+    messages
+      .filter((message) => message.authorId !== user.uid && !message.seenBy?.includes(user.uid))
+      .forEach((message) => markSeen(message.id, user.uid).catch(() => {}));
+  }, [messages, user?.uid]);
 
   const filtered = useMemo(() => {
     const messageItems = messages.map((message) => ({ ...message, reactions: reactions[message.id] || {} }));
@@ -150,7 +141,7 @@ export default function PublicChat() {
           <ChatInput
             roomId={roomId}
             user={user}
-            disabled={user?.isMuted}
+            disabled={user?.isMuted || !room?.members?.includes(user?.uid)}
             replyTo={replyTo}
             editing={editing}
             onCancelReply={() => { setReplyTo(null); setEditing(null); }}

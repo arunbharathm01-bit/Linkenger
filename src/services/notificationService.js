@@ -1,12 +1,13 @@
 import {
+  arrayRemove,
   arrayUnion,
   collection,
   doc,
-  getDoc,
   limit,
   onSnapshot,
   orderBy,
   query,
+  runTransaction,
   serverTimestamp,
   updateDoc,
   where,
@@ -14,7 +15,7 @@ import {
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 
-function friendRequestId(fromUid, toUid) {
+export function friendRequestId(fromUid, toUid) {
   return `${fromUid}_${toUid}`;
 }
 
@@ -39,31 +40,36 @@ export async function sendFriendRequest(from, to) {
   if (!from?.uid || !to || from.uid === to) throw new Error('Choose another user to send a friend request.');
 
   const requestRef = doc(db, 'friendRequests', friendRequestId(from.uid, to));
-  const existing = await getDoc(requestRef);
-  if (existing.exists()) {
-    if (existing.data().status === 'accepted') throw new Error('You are already friends.');
-    if (existing.data().status === 'pending') throw new Error('A friend request is already pending.');
-    throw new Error('This friend request was declined.');
-  }
-  const batch = writeBatch(db);
-  batch.set(requestRef, {
-    from: from.uid,
-    fromName: from.username || from.displayName,
-    fromPhoto: from.photoURL || '',
-    to,
-    status: 'pending',
-    createdAt: serverTimestamp(),
+  const reverseRef = doc(db, 'friendRequests', friendRequestId(to, from.uid));
+  await runTransaction(db, async (transaction) => {
+    const [existing, reverse] = await Promise.all([transaction.get(requestRef), transaction.get(reverseRef)]);
+    if (existing.exists()) {
+      if (existing.data().status === 'accepted') throw new Error('You are already friends.');
+      if (existing.data().status === 'pending') throw new Error('A friend request is already pending.');
+      throw new Error('That request was previously closed.');
+    }
+    if (reverse.exists() && reverse.data().status === 'pending') {
+      throw new Error('This person has already sent you a friend request.');
+    }
+
+    transaction.set(requestRef, {
+      from: from.uid,
+      fromName: from.username || from.displayName,
+      fromPhoto: from.photoURL || '',
+      to,
+      status: 'pending',
+      createdAt: serverTimestamp(),
+    });
+    transaction.set(doc(db, 'notifications', requestRef.id), {
+      userId: to,
+      type: 'friend-request',
+      title: 'New friend request',
+      body: `${from.username || from.displayName} wants to connect.`,
+      entityId: requestRef.id,
+      read: false,
+      createdAt: serverTimestamp(),
+    });
   });
-  batch.set(doc(db, 'notifications', requestRef.id), {
-    userId: to,
-    type: 'friend-request',
-    title: 'New friend request',
-    body: `${from.username || from.displayName} wants to connect.`,
-    entityId: requestRef.id,
-    read: false,
-    createdAt: serverTimestamp(),
-  });
-  await batch.commit();
 }
 
 export function watchFriendRequests(uid, callback) {
@@ -79,8 +85,25 @@ export function watchFriendRequests(uid, callback) {
   });
 }
 
+export function watchOutgoingFriendRequests(uid, callback) {
+  if (!uid) return () => {};
+  const q = query(
+    collection(db, 'friendRequests'),
+    where('from', '==', uid),
+    where('status', '==', 'pending'),
+    orderBy('createdAt', 'desc'),
+  );
+  return onSnapshot(q, (snapshot) => {
+    callback(snapshot.docs.map((item) => ({ id: item.id, ...item.data() })));
+  });
+}
+
 export async function updateFriendRequest(id, status) {
   await updateDoc(doc(db, 'friendRequests', id), { status, updatedAt: serverTimestamp() });
+}
+
+export function cancelFriendRequest(id) {
+  return updateFriendRequest(id, 'cancelled');
 }
 
 export async function acceptFriendRequest(request) {
@@ -88,5 +111,13 @@ export async function acceptFriendRequest(request) {
   batch.update(doc(db, 'users', request.to), { friends: arrayUnion(request.from) });
   batch.update(doc(db, 'users', request.from), { friends: arrayUnion(request.to) });
   batch.update(doc(db, 'friendRequests', request.id), { status: 'accepted', updatedAt: serverTimestamp() });
+  batch.delete(doc(db, 'notifications', request.id));
+  await batch.commit();
+}
+
+export async function removeFriend(currentUid, friendUid) {
+  const batch = writeBatch(db);
+  batch.update(doc(db, 'users', currentUid), { friends: arrayRemove(friendUid) });
+  batch.update(doc(db, 'users', friendUid), { friends: arrayRemove(currentUid) });
   await batch.commit();
 }

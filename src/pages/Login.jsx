@@ -23,7 +23,7 @@ export default function Login() {
   async function submit(values) {
     try {
       await loginWithEmail(values);
-      navigate(location.state?.from?.pathname || '/app/home', { replace: true });
+      navigate(location.state?.from?.pathname || '/app/chat/main', { replace: true });
     } catch (error) {
       notify.error(error.message);
     }
@@ -32,7 +32,7 @@ export default function Login() {
   async function google() {
     try {
       await signInWithGoogle(true);
-      navigate('/app/home', { replace: true });
+      navigate('/app/chat/main', { replace: true });
     } catch (error) {
       notify.error(error.message);
     }

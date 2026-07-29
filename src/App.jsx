@@ -58,7 +58,7 @@ export default function App() {
 
           <Route element={<ProtectedRoute />}>
             <Route element={<AppLayout />}>
-              <Route path="/app" element={<Navigate to="/app/home" replace />} />
+              <Route path="/app" element={<Navigate to="/app/chat/main" replace />} />
               <Route path="/app/home" element={<Page><Home /></Page>} />
               <Route path="/app/chat/:roomId?" element={<Page><PublicChat /></Page>} />
               <Route path="/app/private/:chatId?" element={<Page><PrivateChat /></Page>} />
@@ -68,9 +68,9 @@ export default function App() {
               <Route path="/app/profile/edit" element={<Page><EditProfile /></Page>} />
               <Route path="/app/settings" element={<Page><Settings /></Page>} />
               <Route path="/app/rooms" element={<Page><Rooms /></Page>} />
-              <Route path="/app/rooms/new" element={<Page><CreateRoom /></Page>} />
-              <Route path="/app/rooms/:roomId/settings" element={<Page><RoomSettings /></Page>} />
               <Route element={<AdminRoute />}>
+                <Route path="/app/rooms/new" element={<Page><CreateRoom /></Page>} />
+                <Route path="/app/rooms/:roomId/settings" element={<Page><RoomSettings /></Page>} />
                 <Route path="/app/admin" element={<Page><AdminDashboard /></Page>} />
                 <Route path="/app/admin/users" element={<Page><UserManagement /></Page>} />
                 <Route path="/app/admin/reports" element={<Page><Reports /></Page>} />

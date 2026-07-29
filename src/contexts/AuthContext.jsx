@@ -2,6 +2,7 @@ import { onAuthStateChanged } from 'firebase/auth';
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { auth } from '../lib/firebase';
 import { ensureUserDocument, setPresence, watchUser } from '../services/userService';
+import { ensureMainRoomMembership } from '../services/roomService';
 
 const AuthContext = createContext(null);
 
@@ -36,6 +37,9 @@ export function AuthProvider({ children }) {
           return;
         }
         setProfile(nextProfile);
+        ensureMainRoomMembership(nextProfile).catch((error) => {
+          console.error('Could not join the Main Room.', error);
+        });
         unwatchProfile = watchUser(user.uid, setProfile);
       } catch (error) {
         if (currentEpoch !== authEpoch) return;

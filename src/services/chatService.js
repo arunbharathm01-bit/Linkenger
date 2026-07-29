@@ -68,11 +68,7 @@ export async function editMessage(messageId, text) {
 }
 
 export async function deleteMessage(messageId) {
-  await updateDoc(doc(db, 'messages', messageId), {
-    text: '',
-    attachments: [],
-    deletedAt: serverTimestamp(),
-  });
+  await deleteDoc(doc(db, 'messages', messageId));
 }
 
 export async function hardDeleteMessage(messageId) {
@@ -104,6 +100,12 @@ export async function reactToMessage(roomId, messageId, emoji, uid, hasReacted =
 
 export async function markSeen(messageId, uid) {
   await updateDoc(doc(db, 'messages', messageId), {
+    seenBy: arrayUnion(uid),
+  });
+}
+
+export async function markPrivateMessageSeen(chatId, messageId, uid) {
+  await updateDoc(doc(db, 'privateChats', chatId, 'messages', messageId), {
     seenBy: arrayUnion(uid),
   });
 }
@@ -209,11 +211,7 @@ export async function editPrivateMessage(chatId, messageId, text) {
 }
 
 export async function deletePrivateMessage(chatId, messageId) {
-  await updateDoc(doc(db, 'privateChats', chatId, 'messages', messageId), {
-    text: '',
-    attachments: [],
-    deletedAt: serverTimestamp(),
-  });
+  await deleteDoc(doc(db, 'privateChats', chatId, 'messages', messageId));
 }
 
 export function watchPrivateMessageReactions(chatId, messageId, callback) {

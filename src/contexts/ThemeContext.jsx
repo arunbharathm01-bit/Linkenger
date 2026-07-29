@@ -1,12 +1,18 @@
-import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useContext, useLayoutEffect, useMemo, useState } from 'react';
 
 const ThemeContext = createContext(null);
 
 export function ThemeProvider({ children }) {
-  const [darkMode, setDarkMode] = useState(() => localStorage.getItem('theme') !== 'light');
+  const [darkMode, setDarkMode] = useState(() => {
+    const storedTheme = localStorage.getItem('linkenger-theme') || localStorage.getItem('theme');
+    return storedTheme !== 'light';
+  });
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     document.documentElement.classList.toggle('dark', darkMode);
+    document.documentElement.dataset.theme = darkMode ? 'dark' : 'light';
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', darkMode ? '#050816' : '#f5f8ff');
+    localStorage.setItem('linkenger-theme', darkMode ? 'dark' : 'light');
     localStorage.setItem('theme', darkMode ? 'dark' : 'light');
   }, [darkMode]);
 

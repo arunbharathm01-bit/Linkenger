@@ -4,7 +4,17 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#050816" />
-    <title>Chatsite</title>
+    <link rel="icon" type="image/png" href="/src/assets/linkenger-logo.png" />
+    <script>
+      (() => {
+        try {
+          const theme = localStorage.getItem('linkenger-theme') || localStorage.getItem('theme') || 'dark';
+          document.documentElement.dataset.theme = theme;
+          document.documentElement.classList.toggle('dark', theme === 'dark');
+        } catch { document.documentElement.dataset.theme = 'dark'; }
+      })();
+    </script>
+    <title>Linkenger — Connect. Chat. Belong.</title>
   </head>
   <body>
     <div id="root"></div>

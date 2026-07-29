@@ -3,6 +3,7 @@ import {
   arrayRemove,
   arrayUnion,
   collection,
+  deleteDoc,
   doc,
   getDoc,
   limit,
@@ -10,15 +11,25 @@ import {
   orderBy,
   query,
   serverTimestamp,
+  setDoc,
   updateDoc,
+  writeBatch,
   where,
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 
+export const MAIN_ROOM_ID = 'main';
+
 function roomItems(snapshot) {
   return snapshot.docs
     .map((item) => ({ id: item.id, ...item.data() }))
-    .sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
+    .filter((room) => room.name?.toLowerCase() !== 'lobby')
+    .sort((a, b) => {
+      if (a.id === MAIN_ROOM_ID) return -1;
+      if (b.id === MAIN_ROOM_ID) return 1;
+      if (Boolean(a.isPinned) !== Boolean(b.isPinned)) return a.isPinned ? -1 : 1;
+      return (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0);
+    });
 }
 
 export function watchRooms(callback) {
@@ -45,7 +56,12 @@ export function watchAccessibleRooms(uid, callback) {
   let memberRooms = [];
   const emit = () => {
     const rooms = new Map([...publicRooms, ...memberRooms].map((room) => [room.id, room]));
-    callback([...rooms.values()].sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0)));
+    callback([...rooms.values()].sort((a, b) => {
+      if (a.id === MAIN_ROOM_ID) return -1;
+      if (b.id === MAIN_ROOM_ID) return 1;
+      if (Boolean(a.isPinned) !== Boolean(b.isPinned)) return a.isPinned ? -1 : 1;
+      return (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0);
+    }));
   };
   const publicQuery = query(collection(db, 'rooms'), where('visibility', '==', 'public'), limit(50));
   const memberQuery = query(collection(db, 'rooms'), where('members', 'array-contains', uid), limit(50));
@@ -66,7 +82,8 @@ export function watchAccessibleRooms(uid, callback) {
 export function watchRoom(roomId, callback) {
   if (!roomId) return () => {};
   return onSnapshot(doc(db, 'rooms', roomId), (snapshot) => {
-    callback(snapshot.exists() ? { id: snapshot.id, ...snapshot.data() } : null);
+    const room = snapshot.exists() ? { id: snapshot.id, ...snapshot.data() } : null;
+    callback(room?.name?.toLowerCase() === 'lobby' ? null : room);
   });
 }
 
@@ -85,6 +102,7 @@ export async function createRoom({ owner, name, description, visibility = 'publi
     ownerName: owner.username || owner.displayName,
     moderators: [],
     members: [owner.uid],
+    isPinned: false,
     pinnedMessages: [],
     typing: {},
     createdAt: serverTimestamp(),
@@ -94,12 +112,51 @@ export async function createRoom({ owner, name, description, visibility = 'publi
   return room;
 }
 
+export async function ensureMainRoomMembership(user) {
+  if (!user?.uid) return null;
+
+  const roomRef = doc(db, 'rooms', MAIN_ROOM_ID);
+  let snapshot = await getDoc(roomRef);
+  if (!snapshot.exists()) {
+    if (user.role !== 'admin') return null;
+    await setDoc(roomRef, {
+      name: 'Main Room',
+      description: 'The shared room for everyone on Linkenger.',
+      visibility: 'public',
+      bannerURL: '',
+      ownerId: user.uid,
+      ownerName: user.username || user.displayName,
+      moderators: [],
+      members: [user.uid],
+      isPinned: true,
+      pinnedMessages: [],
+      typing: {},
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    snapshot = await getDoc(roomRef);
+  }
+
+  const mainRoom = snapshot.data();
+  const needsRoomMembership = !mainRoom.members?.includes(user.uid);
+  const needsUserMembership = !user.rooms?.includes(MAIN_ROOM_ID);
+  if (needsRoomMembership || needsUserMembership) {
+    const batch = writeBatch(db);
+    if (needsRoomMembership) batch.update(roomRef, { members: arrayUnion(user.uid) });
+    if (needsUserMembership) batch.update(doc(db, 'users', user.uid), { rooms: arrayUnion(MAIN_ROOM_ID) });
+    await batch.commit();
+  }
+
+  return { id: MAIN_ROOM_ID, ...mainRoom };
+}
+
 export async function joinRoom(roomId, uid) {
   await updateDoc(doc(db, 'rooms', roomId), { members: arrayUnion(uid) });
   await updateDoc(doc(db, 'users', uid), { rooms: arrayUnion(roomId) });
 }
 
 export async function leaveRoom(roomId, uid) {
+  if (roomId === MAIN_ROOM_ID) throw new Error('Main Room is permanent and cannot be left.');
   await updateDoc(doc(db, 'rooms', roomId), { members: arrayRemove(uid) });
   await updateDoc(doc(db, 'users', uid), { rooms: arrayRemove(roomId) });
 }
@@ -109,4 +166,13 @@ export async function updateRoom(roomId, updates) {
     ...updates,
     updatedAt: serverTimestamp(),
   });
+}
+
+export async function setRoomPinned(roomId, isPinned) {
+  await updateRoom(roomId, { isPinned });
+}
+
+export async function deleteRoom(roomId) {
+  if (roomId === MAIN_ROOM_ID) throw new Error('Main Room cannot be deleted.');
+  await deleteDoc(doc(db, 'rooms', roomId));
 }
