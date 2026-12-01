@@ -1,7 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AlignJustify, ArrowDown, Search } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowDown, Search } from 'lucide-react';
-import Button from '../components/common/Button.jsx';
 import Modal from '../components/common/Modal.jsx';
 import SearchBar from '../components/common/SearchBar.jsx';
 import { notify } from '../components/common/Toast';
@@ -11,33 +10,36 @@ import OnlineUsers from '../components/chat/OnlineUsers.jsx';
 import ProfileModal from '../components/chat/ProfileModal.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { useOnlineUsers } from '../hooks/useOnlineUsers';
-import { deleteMessage, editMessage, markSeen, reactToMessage, sendMessage, setTyping, watchMessageReactions, watchRoomMessages } from '../services/chatService';
-import { MAIN_ROOM_ID, watchPublicRooms, watchRoom } from '../services/roomService';
+import { useOptimisticMessages } from '../hooks/useOptimisticMessages';
+import { createOptimisticMessage, deleteMessage, editMessage, markSeen, messageWriteError, reactToMessage, sendMessage, setTyping, watchMessageReactions, watchRoomMessages } from '../services/chatService';
+import { MAIN_ROOM_ID, watchRoom } from '../services/roomService';
 
 export default function PublicChat() {
   const { roomId } = useParams();
   const navigate = useNavigate();
   const { user } = useAuth();
   const [room, setRoom] = useState(null);
-  const [rooms, setRooms] = useState([]);
-  const [messages, setMessages] = useState([]);
   const [reactions, setReactions] = useState({});
   const [replyTo, setReplyTo] = useState(null);
   const [editing, setEditing] = useState(null);
   const [profileUser, setProfileUser] = useState(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [search, setSearch] = useState('');
+  const [onlineOpen, setOnlineOpen] = useState(false);
+  const [messageError, setMessageError] = useState('');
   const bottomRef = useRef(null);
   const { data: onlineUsers } = useOnlineUsers();
-
-  useEffect(() => watchPublicRooms(setRooms), []);
+  const subscribeToMessages = useCallback((callback) => watchRoomMessages(roomId, callback, 60, (error) => {
+    console.error('Unable to load room messages.', error);
+    setMessageError(messageWriteError(error));
+  }), [roomId]);
+  const { messages, addOptimisticMessage, rejectOptimisticMessage } = useOptimisticMessages(roomId, subscribeToMessages);
 
   useEffect(() => {
     if (!roomId) navigate(`/app/chat/${MAIN_ROOM_ID}`, { replace: true });
   }, [roomId, navigate]);
 
   useEffect(() => watchRoom(roomId, setRoom), [roomId]);
-  useEffect(() => watchRoomMessages(roomId, setMessages), [roomId]);
 
   useEffect(() => {
     if (!messages.length) {
@@ -45,10 +47,12 @@ export default function PublicChat() {
       return undefined;
     }
     const reactionState = {};
-    const unsubscribers = messages.map((message) => watchMessageReactions(message.id, (next) => {
-      reactionState[message.id] = next;
-      setReactions({ ...reactionState });
-    }));
+    const unsubscribers = messages
+      .filter((message) => !message.isOptimistic && !message.pending)
+      .map((message) => watchMessageReactions(message.id, (next) => {
+        reactionState[message.id] = next;
+        setReactions({ ...reactionState });
+      }));
     return () => unsubscribers.forEach((unsubscribe) => unsubscribe());
   }, [messages]);
 
@@ -59,8 +63,8 @@ export default function PublicChat() {
   useEffect(() => {
     if (!user?.uid) return;
     messages
-      .filter((message) => message.authorId !== user.uid && !message.seenBy?.includes(user.uid))
-      .forEach((message) => markSeen(message.id, user.uid).catch(() => {}));
+      .filter((message) => !message.isOptimistic && (message.uid || message.authorId) !== user.uid && !message.seenBy?.includes(user.uid))
+      .forEach((message) => markSeen(message.id, user.uid).catch((error) => console.error('Unable to mark message as seen.', error)));
   }, [messages, user?.uid]);
 
   const filtered = useMemo(() => {
@@ -72,90 +76,90 @@ export default function PublicChat() {
   const typingUsers = Object.values(room?.typing || {}).filter((item) => item && item.uid !== user?.uid && Date.now() - item.at < 4000);
 
   async function handleSend(text, attachments) {
-    if (!roomId || !user?.uid) {
-      notify.error('Room is still loading. Try again in a moment.');
-      return;
-    }
+    if (!roomId || !user?.uid) throw new Error('Room is still loading. Try again in a moment.');
+    const optimisticMessage = createOptimisticMessage({ roomId, author: user, text, attachments, replyTo });
+    addOptimisticMessage(optimisticMessage);
     try {
-      await sendMessage({ roomId, author: user, text, attachments, replyTo });
+      await sendMessage({
+        roomId,
+        author: user,
+        text,
+        attachments,
+        replyTo,
+        clientMessageId: optimisticMessage.clientMessageId,
+      });
+      setMessageError('');
     } catch (error) {
-      notify.error(error.message || 'Failed to send message.');
+      rejectOptimisticMessage(optimisticMessage);
+      console.error('Message submission failed.', error);
       throw error;
     }
   }
 
   async function handleDelete(message) {
-    await deleteMessage(message.id);
-    notify.success('Message deleted.');
+    try {
+      await deleteMessage(message.id);
+      notify.success('Message deleted.');
+    } catch (error) {
+      console.error('Unable to delete message.', error);
+      notify.error(error.message || 'Unable to delete message.');
+    }
   }
 
   async function handleReact(message, emoji) {
-    await reactToMessage(roomId, message.id, emoji, user.uid, message.reactions?.[emoji]?.includes(user.uid));
+    try {
+      await reactToMessage(roomId, message.id, emoji, user.uid, message.reactions?.[emoji]?.includes(user.uid));
+    } catch (error) {
+      console.error('Unable to update reaction.', error);
+      notify.error(error.message || 'Unable to update reaction.');
+    }
   }
 
   return (
-    <div className="glass flex h-[calc(100dvh-112px)] min-h-[620px] overflow-hidden rounded-3xl">
-      <aside className="hidden w-64 shrink-0 border-r border-line bg-slate-950/35 p-4 lg:block">
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="font-bold text-white">Rooms</h2>
-          <Button variant="ghost" className="h-9 w-9 px-0" onClick={() => setSearchOpen(true)}><Search size={16} /></Button>
-        </div>
-        <div className="space-y-1">
-          {rooms.map((item) => (
-            <button key={item.id} onClick={() => navigate(`/app/chat/${item.id}`)} className={`w-full rounded-xl px-3 py-2 text-left text-sm transition ${item.id === roomId ? 'bg-brand-500/15 text-brand-400' : 'text-slate-300 hover:bg-white/7'}`}>
-              # {item.name}
-            </button>
-          ))}
-        </div>
-      </aside>
+    <div className="relative flex h-[calc(100dvh-52px)] min-h-[540px] overflow-hidden bg-[#141414]">
       <section className="flex min-w-0 flex-1 flex-col">
-        <div className="border-b border-line p-4">
-          <h1 className="font-bold text-white"># {room?.name || 'Loading room'}</h1>
-          <p className="text-sm text-slate-400">{room?.description}</p>
+        <div className="flex h-10 shrink-0 items-center justify-between border-b border-[#262626] px-4 text-xs text-[#8e8e8e]">
+          <span><span className="font-semibold text-[#dedede]">#Lobby</span> · {room?.name || 'Main room'}</span>
+          <button type="button" onClick={() => setSearchOpen(true)} className="grid h-7 w-7 place-items-center rounded-full hover:bg-white/5 hover:text-[#29b6f6]" aria-label="Search messages"><Search size={15} /></button>
         </div>
-        <div className="flex-1 overflow-y-auto p-4">
-          {room?.pinnedMessages?.length ? <div className="mb-3 rounded-xl bg-brand-500/10 px-3 py-2 text-sm text-brand-300">Pinned messages available in room settings.</div> : null}
+        <div className="flex-1 overflow-y-auto pb-2">
+          {messageError ? <div className="mx-3 mt-3 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-sm text-rose-200">{messageError}</div> : null}
+          {room?.pinnedMessages?.length ? <div className="mx-3 mt-3 rounded-lg border border-[#29b6f6]/20 bg-[#29b6f6]/10 px-3 py-2 text-sm text-[#9bdcff]">Pinned messages available in room settings.</div> : null}
           {!filtered.length ? (
-            <div className="grid h-full min-h-[240px] place-items-center text-center">
+            <div className="grid h-full min-h-[240px] place-items-center px-6 text-center">
               <div>
-                <p className="text-lg font-semibold text-white">No messages yet</p>
-                <p className="mt-1 text-sm text-slate-400">Be the first to say hello in #{room?.name || 'this room'}.</p>
+                <p className="text-lg font-semibold text-[#f0f0f0]">No messages yet</p>
+                <p className="mt-1 text-sm text-[#8e8e8e]">Be the first to say hello in #Lobby.</p>
               </div>
             </div>
           ) : null}
           {filtered.map((message, index) => {
             const currentDate = message.createdAt?.toDate?.().toDateString();
             const previousDate = filtered[index - 1]?.createdAt?.toDate?.().toDateString();
-            return (
-              <div key={message.id}>
-                {currentDate && currentDate !== previousDate ? <div className="my-4 text-center text-xs text-slate-500">{currentDate}</div> : null}
-                <MessageCard message={message} currentUser={user} onReply={setReplyTo} onEdit={setEditing} onDelete={handleDelete} onReact={handleReact} />
-              </div>
-            );
+            return <div key={message.id}>{currentDate && currentDate !== previousDate ? <div className="my-3 text-center text-[11px] text-[#8e8e8e]">{currentDate}</div> : null}<MessageCard message={message} currentUser={user} onReply={setReplyTo} onEdit={setEditing} onDelete={handleDelete} onReact={handleReact} /></div>;
           })}
-          {typingUsers.length ? <div className="px-3 py-2 text-sm text-slate-400">{typingUsers.map((item) => item.username).join(', ')} typing...</div> : null}
+          {typingUsers.length ? <div className="px-4 py-2 text-xs text-[#8e8e8e]">{typingUsers.map((item) => item.username).join(', ')} typing...</div> : null}
           <div ref={bottomRef} />
         </div>
         <div className="relative">
-          <Button variant="secondary" className="absolute -top-14 right-4 h-10 w-10 rounded-full px-0" onClick={() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' })}><ArrowDown size={17} /></Button>
+          <button type="button" className="absolute -top-12 right-4 z-10 grid h-9 w-9 place-items-center rounded-full border border-[#262626] bg-[#222222] text-[#8e8e8e] shadow-lg transition hover:text-[#29b6f6]" onClick={() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' })} aria-label="Jump to latest message"><ArrowDown size={16} /></button>
           <ChatInput
             roomId={roomId}
             user={user}
-            disabled={user?.isMuted || !room?.members?.includes(user?.uid)}
+            disabled={Boolean(user?.isMuted) || !user?.uid || !room?.members?.includes(user?.uid)}
             replyTo={replyTo}
             editing={editing}
             onCancelReply={() => { setReplyTo(null); setEditing(null); }}
             onSend={handleSend}
             onEdit={async (id, text) => { await editMessage(id, text); setEditing(null); }}
-            onTyping={(typing) => setTyping(roomId, user?.uid, user, typing)}
+            onTyping={(typing) => setTyping(roomId, user?.uid, user, typing).catch((error) => console.error('Unable to update typing state.', error))}
           />
         </div>
       </section>
-      <OnlineUsers users={onlineUsers} onSelect={setProfileUser} />
+      <button type="button" onClick={() => setOnlineOpen(true)} className="absolute bottom-[76px] right-3 z-20 grid h-10 w-10 place-items-center rounded-full border border-[#262626] bg-[#222222] text-[#29b6f6] shadow-xl transition hover:bg-[#29b6f6] hover:text-[#141414]" aria-label="Open online users"><AlignJustify size={19} /></button>
+      <OnlineUsers open={onlineOpen} onClose={() => setOnlineOpen(false)} users={onlineUsers} currentUser={user} onSelect={setProfileUser} />
       <ProfileModal open={Boolean(profileUser)} user={profileUser} onClose={() => setProfileUser(null)} />
-      <Modal open={searchOpen} onClose={() => setSearchOpen(false)} title="Search Messages">
-        <SearchBar value={search} onChange={setSearch} placeholder="Search this room" />
-      </Modal>
+      <Modal open={searchOpen} onClose={() => setSearchOpen(false)} title="Search Messages"><SearchBar value={search} onChange={setSearch} placeholder="Search this room" /></Modal>
     </div>
   );
 }

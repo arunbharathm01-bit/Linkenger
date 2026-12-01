@@ -1,6 +1,5 @@
 import {
   Bell,
-  Home,
   MessageCircle,
   MessagesSquare,
   Settings,
@@ -9,7 +8,6 @@ import {
 } from 'lucide-react';
 
 export const mainNav = [
-  { label: 'Home', to: '/app/home', icon: Home },
   { label: 'Rooms', to: '/app/rooms', icon: MessagesSquare },
   { label: 'Friends', to: '/app/friends', icon: Users },
   { label: 'Private Chats', to: '/app/private', icon: MessageCircle },

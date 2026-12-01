@@ -5,17 +5,17 @@ export default {
   theme: {
     extend: {
       colors: {
-        ink: '#050816',
-        panel: 'rgba(15, 23, 42, 0.72)',
-        line: 'rgba(148, 163, 184, 0.18)',
+        ink: '#141414',
+        panel: '#1c1c1c',
+        line: '#262626',
         brand: {
-          400: '#38bdf8',
-          500: '#0ea5e9',
-          600: '#0284c7',
+          400: '#59c8fa',
+          500: '#29b6f6',
+          600: '#149bd8',
         },
       },
       boxShadow: {
-        glow: '0 20px 60px rgba(14, 165, 233, 0.18)',
+        glow: '0 18px 48px rgba(0, 0, 0, 0.28)',
       },
       backdropBlur: {
         xs: '2px',

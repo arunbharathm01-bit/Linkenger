@@ -108,8 +108,16 @@ export function cancelFriendRequest(id) {
 
 export async function acceptFriendRequest(request) {
   const batch = writeBatch(db);
-  batch.update(doc(db, 'users', request.to), { friends: arrayUnion(request.from) });
-  batch.update(doc(db, 'users', request.from), { friends: arrayUnion(request.to) });
+  batch.update(doc(db, 'users', request.to), {
+    friends: arrayUnion(request.from),
+    lastFriendRequestId: request.id,
+    lastFriendUid: request.from,
+  });
+  batch.update(doc(db, 'users', request.from), {
+    friends: arrayUnion(request.to),
+    lastFriendRequestId: request.id,
+    lastFriendUid: request.to,
+  });
   batch.update(doc(db, 'friendRequests', request.id), { status: 'accepted', updatedAt: serverTimestamp() });
   batch.delete(doc(db, 'notifications', request.id));
   await batch.commit();

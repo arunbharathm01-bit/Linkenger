@@ -1,47 +1,71 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ChevronLeft, MessageCircle } from 'lucide-react';
 import Button from '../components/common/Button.jsx';
 import ChatInput from '../components/chat/ChatInput.jsx';
 import MessageCard from '../components/chat/MessageCard.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
-import { deletePrivateMessage, editPrivateMessage, markPrivateMessageSeen, reactToPrivateMessage, sendPrivateMessage, watchPrivateChats, watchPrivateMessageReactions, watchPrivateMessages } from '../services/chatService';
+import { useOptimisticMessages } from '../hooks/useOptimisticMessages';
+import { createOptimisticMessage, deletePrivateMessage, editPrivateMessage, markPrivateMessageSeen, reactToPrivateMessage, sendPrivateMessage, watchPrivateChats, watchPrivateMessageReactions, watchPrivateMessages } from '../services/chatService';
 
 export default function PrivateChat() {
   const { chatId } = useParams();
   const navigate = useNavigate();
   const { user } = useAuth();
   const [chats, setChats] = useState([]);
-  const [messages, setMessages] = useState([]);
   const [reactions, setReactions] = useState({});
   const [replyTo, setReplyTo] = useState(null);
   const [editing, setEditing] = useState(null);
   const bottomRef = useRef(null);
+  const subscribeToMessages = useCallback((callback) => watchPrivateMessages(chatId, callback), [chatId]);
+  const { messages, addOptimisticMessage, rejectOptimisticMessage } = useOptimisticMessages(chatId, subscribeToMessages);
 
   useEffect(() => watchPrivateChats(user.uid, setChats), [user.uid]);
-  useEffect(() => watchPrivateMessages(chatId, setMessages), [chatId]);
   useEffect(() => {
     if (!chatId || !messages.length) {
       setReactions({});
       return undefined;
     }
     const reactionState = {};
-    const unsubscribers = messages.map((message) => watchPrivateMessageReactions(chatId, message.id, (next) => {
+    const unsubscribers = messages
+      .filter((message) => !message.isOptimistic && !message.pending)
+      .map((message) => watchPrivateMessageReactions(chatId, message.id, (next) => {
       reactionState[message.id] = next;
       setReactions({ ...reactionState });
-    }));
+      }));
     return () => unsubscribers.forEach((unsubscribe) => unsubscribe());
   }, [chatId, messages]);
   useEffect(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' }), [messages.length]);
   useEffect(() => {
     if (!chatId || !user?.uid) return;
     messages
-      .filter((message) => message.authorId !== user.uid && !message.seenBy?.includes(user.uid))
+      .filter((message) => !message.isOptimistic && (message.uid || message.authorId) !== user.uid && !message.seenBy?.includes(user.uid))
       .forEach((message) => markPrivateMessageSeen(chatId, message.id, user.uid).catch(() => {}));
   }, [chatId, messages, user?.uid]);
 
   const active = chats.find((item) => item.id === chatId);
   const other = active ? Object.values(active.memberProfiles || {}).find((item) => item.uid !== user.uid) : null;
+
+  async function handleSend(text, attachments) {
+    if (!chatId || !user?.uid) throw new Error('Conversation is still loading. Try again in a moment.');
+
+    const optimisticMessage = createOptimisticMessage({ author: user, text, attachments, replyTo });
+    addOptimisticMessage(optimisticMessage);
+    try {
+      await sendPrivateMessage({
+        chatId,
+        author: user,
+        text,
+        attachments,
+        replyTo,
+        clientMessageId: optimisticMessage.clientMessageId,
+      });
+    } catch (error) {
+      rejectOptimisticMessage(optimisticMessage);
+      console.error('Private message submission failed.', error);
+      throw error;
+    }
+  }
 
   return (
     <div className="glass flex h-[calc(100dvh-112px)] min-h-[620px] overflow-hidden rounded-3xl">
@@ -91,7 +115,7 @@ export default function PrivateChat() {
               replyTo={replyTo}
               editing={editing}
               onCancelReply={() => { setReplyTo(null); setEditing(null); }}
-              onSend={(text, attachments) => sendPrivateMessage({ chatId, author: user, text, attachments, replyTo })}
+              onSend={handleSend}
               onEdit={async (id, text) => { await editPrivateMessage(chatId, id, text); setEditing(null); }}
             />
           </>

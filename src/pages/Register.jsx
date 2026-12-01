@@ -12,12 +12,11 @@ const schema = z.object({
   displayName: z.string().min(2),
   email: z.string().email(),
   password: z.string().min(6),
-  remember: z.boolean().default(true),
 });
 
 export default function Register() {
   const navigate = useNavigate();
-  const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm({ resolver: zodResolver(schema), defaultValues: { remember: true } });
+  const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm({ resolver: zodResolver(schema) });
 
   async function submit(values) {
     try {
@@ -44,7 +43,6 @@ export default function Register() {
         <Input label="Display name" error={errors.displayName?.message} {...register('displayName')} />
         <Input label="Email" type="email" error={errors.email?.message} {...register('email')} />
         <Input label="Password" type="password" error={errors.password?.message} {...register('password')} />
-        <label className="flex items-center gap-2 text-sm text-slate-300"><input type="checkbox" {...register('remember')} /> Keep me signed in</label>
         <Button className="w-full" isLoading={isSubmitting}>Register</Button>
       </form>
       <Button variant="secondary" className="mt-3 w-full" onClick={google}><FcGoogle /> Continue with Google</Button>

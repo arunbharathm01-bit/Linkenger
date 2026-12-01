@@ -1,0 +1,30 @@
+{
+  "score": 4,
+  "summary": "Prototype rules protect private account data, restrict room-message reads and reactions to room members, prevent self-assigned privileged roles, constrain room/message writes, bind message identities to the authenticated profile, and bind friend additions to accepted requests. The local Firestore emulator suite passes all 66 authorization checks.",
+  "findings": [
+    {
+      "check": "Legacy public profile migration",
+      "severity": "minor",
+      "issue": "Existing accounts receive a publicUsers document the next time they sign in. Until then, their profile will not appear in user search or presence lists.",
+      "recommendation": "Run a trusted one-time migration for existing users before a broad release."
+    },
+    {
+      "check": "Data-shape validation",
+      "severity": "minor",
+      "issue": "Firestore Rules cannot deeply validate every string in variable-length UID arrays. The rules bound their sizes and lock privileged fields, but trusted backend validation is still recommended for high-scale production data hygiene.",
+      "recommendation": "Use a trusted backend/admin workflow for bulk membership and moderation operations."
+    },
+    {
+      "check": "Rule evaluator complexity",
+      "severity": "minor",
+      "issue": "The rules intentionally validate rich profile and relationship documents. Firestore's expression ceiling is reached on several denied mutation paths, which still fail closed but makes those denial logs noisier.",
+      "recommendation": "Keep relationship mutations in narrowly scoped batches; move complex moderation or bulk operations to a trusted backend as the schema grows."
+    },
+    {
+      "check": "Cloudinary media deletion",
+      "severity": "minor",
+      "issue": "Message deletion removes the Firestore document and its stored URL immediately. Unsigned Cloudinary uploads cannot safely delete the remote asset from a browser because deletion requires a signed server-side request.",
+      "recommendation": "Add a trusted server endpoint or Cloud Function for Cloudinary asset deletion if physical media removal is required."
+    }
+  ]
+}

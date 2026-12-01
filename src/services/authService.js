@@ -1,6 +1,5 @@
 import {
   browserLocalPersistence,
-  browserSessionPersistence,
   createUserWithEmailAndPassword,
   sendPasswordResetEmail,
   setPersistence,
@@ -12,8 +11,13 @@ import {
 import { auth, googleProvider } from '../lib/firebase';
 import { ensureUserDocument, setPresence } from './userService';
 
-export async function signInWithGoogle(remember = true) {
-  await setPersistence(auth, remember ? browserLocalPersistence : browserSessionPersistence);
+async function setLocalPersistence() {
+  // Popup auth avoids redirect/sessionStorage state restoration errors on mobile.
+  await setPersistence(auth, browserLocalPersistence);
+}
+
+export async function signInWithGoogle() {
+  await setLocalPersistence();
   const result = await signInWithPopup(auth, googleProvider);
   const profile = await ensureUserDocument(result.user);
   if (profile?.isBanned) {
@@ -23,16 +27,16 @@ export async function signInWithGoogle(remember = true) {
   return result.user;
 }
 
-export async function registerWithEmail({ email, password, displayName, remember = true }) {
-  await setPersistence(auth, remember ? browserLocalPersistence : browserSessionPersistence);
+export async function registerWithEmail({ email, password, displayName }) {
+  await setLocalPersistence();
   const result = await createUserWithEmailAndPassword(auth, email, password);
   await updateAuthProfile(result.user, { displayName });
   await ensureUserDocument(result.user, { displayName, username: displayName.toLowerCase().replace(/\s+/g, '') });
   return result.user;
 }
 
-export async function loginWithEmail({ email, password, remember = true }) {
-  await setPersistence(auth, remember ? browserLocalPersistence : browserSessionPersistence);
+export async function loginWithEmail({ email, password }) {
+  await setLocalPersistence();
   const result = await signInWithEmailAndPassword(auth, email, password);
   const profile = await ensureUserDocument(result.user);
   if (profile?.isBanned) {

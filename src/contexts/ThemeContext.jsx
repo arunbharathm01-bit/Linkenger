@@ -11,7 +11,7 @@ export function ThemeProvider({ children }) {
   useLayoutEffect(() => {
     document.documentElement.classList.toggle('dark', darkMode);
     document.documentElement.dataset.theme = darkMode ? 'dark' : 'light';
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', darkMode ? '#050816' : '#f5f8ff');
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', darkMode ? '#141414' : '#f5f8ff');
     localStorage.setItem('linkenger-theme', darkMode ? 'dark' : 'light');
     localStorage.setItem('theme', darkMode ? 'dark' : 'light');
   }, [darkMode]);

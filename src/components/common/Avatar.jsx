@@ -1,5 +1,5 @@
 export default function Avatar({ src, name = 'User', size = 'md', status }) {
-  const sizes = { sm: 'h-8 w-8 text-xs', md: 'h-11 w-11 text-sm', lg: 'h-20 w-20 text-xl' };
+  const sizes = { xs: 'h-6 w-6 text-[10px]', sm: 'h-8 w-8 text-xs', md: 'h-11 w-11 text-sm', lg: 'h-20 w-20 text-xl' };
   const statusColors = {
     online: 'bg-emerald-400',
     away: 'bg-amber-400',
@@ -16,7 +16,7 @@ export default function Avatar({ src, name = 'User', size = 'md', status }) {
           {name.charAt(0).toUpperCase()}
         </div>
       )}
-      {status ? <span className={`absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-slate-950 ${statusColors[status] || statusColors.offline}`} /> : null}
+      {status ? <span className={`absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-[#1c1c1c] ${statusColors[status] || statusColors.offline}`} /> : null}
     </div>
   );
 }

@@ -1,12 +1,10 @@
-import { Bell, Menu, Moon, Search, Sun } from 'lucide-react';
+import { Bell, Gift, LayoutGrid, Mail, Menu, UserPlus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext.jsx';
-import { useTheme } from '../../contexts/ThemeContext.jsx';
 import Avatar from '../common/Avatar.jsx';
 import Dropdown from '../common/Dropdown.jsx';
-import Button from '../common/Button.jsx';
-import BrandLogo from '../common/BrandLogo.jsx';
+import { notify } from '../common/Toast';
 import { watchNotifications } from '../../services/notificationService';
 
 function playNotificationSound() {
@@ -25,16 +23,10 @@ function playNotificationSound() {
   }
 }
 
-function titleFromPath(pathname) {
-  if (pathname.includes('/chat')) return 'Main Chat';
-  const last = pathname.split('/').filter(Boolean).pop() || 'Home';
-  return last.replace(/-/g, ' ').replace(/\b\w/g, (item) => item.toUpperCase());
-}
+const iconButton = 'relative grid h-9 w-9 shrink-0 place-items-center rounded-full text-[#b8b8b8] transition hover:bg-white/5 hover:text-[#29b6f6]';
 
 export default function Navbar({ onMenu }) {
   const { user } = useAuth();
-  const { darkMode, toggleTheme } = useTheme();
-  const location = useLocation();
   const [unreadCount, setUnreadCount] = useState(0);
   const previousNotificationIds = useRef(null);
 
@@ -53,35 +45,24 @@ export default function Navbar({ onMenu }) {
   }), [user?.uid, user?.notificationsEnabled]);
 
   return (
-    <header className="sticky top-0 z-30 border-b border-line bg-slate-950/68 px-4 py-3 backdrop-blur-xl">
-      <div className="flex items-center gap-3">
-        <Button variant="ghost" onClick={onMenu} className="h-10 w-10 px-0 lg:hidden" aria-label="Open menu">
-          <Menu size={20} />
-        </Button>
-        <Link to="/app/home" className="flex items-center gap-2 lg:hidden">
-          <BrandLogo compact />
-        </Link>
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-lg font-bold text-white">{titleFromPath(location.pathname)}</p>
+    <header className="sticky top-0 z-40 h-[52px] border-b border-[#262626] bg-[#1c1c1c] px-2 sm:px-3">
+      <div className="flex h-full items-center justify-between gap-2">
+        <button type="button" onClick={onMenu} className={iconButton} aria-label="Open navigation menu" title="Menu"><Menu size={21} /></button>
+        <div className="flex min-w-0 items-center gap-0.5 sm:gap-1">
+          <button type="button" onClick={() => notify.info('Gifts are coming soon.')} className={iconButton} aria-label="Gifts" title="Gifts"><Gift size={18} /></button>
+          <Link to="/app/private" className={iconButton} aria-label="Direct messages" title="Direct messages"><Mail size={18} /></Link>
+          <Link to="/app/friends" className={iconButton} aria-label="Friend requests" title="Friend requests"><UserPlus size={18} /></Link>
+          <Link to="/app/notifications" className={iconButton} aria-label="Notifications" title="Notifications">
+            <Bell size={18} />
+            {unreadCount ? <span className="absolute right-0.5 top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-[#29b6f6] px-1 text-[9px] font-bold text-[#141414]">{unreadCount > 9 ? '9+' : unreadCount}</span> : null}
+          </Link>
+          <Link to="/app/rooms" className={iconButton} aria-label="Rooms" title="Rooms"><LayoutGrid size={18} /></Link>
+          <Dropdown trigger={<span className="grid h-9 w-9 place-items-center"><Avatar src={user?.photoURL} name={user?.displayName} status={user?.status} size="sm" /></span>}>
+            <Link className="block rounded-lg px-3 py-2 text-sm text-slate-300 hover:bg-white/8" to="/app/profile">Profile</Link>
+            <Link className="block rounded-lg px-3 py-2 text-sm text-slate-300 hover:bg-white/8" to="/app/profile/edit">Edit Profile</Link>
+            <Link className="block rounded-lg px-3 py-2 text-sm text-slate-300 hover:bg-white/8" to="/app/settings">Settings</Link>
+          </Dropdown>
         </div>
-        <label className="hidden w-full max-w-sm items-center gap-2 rounded-xl border border-line bg-white/5 px-3 py-2 md:flex">
-          <Search size={18} className="text-slate-500" />
-          <input className="w-full bg-transparent text-sm text-slate-200 outline-none placeholder:text-slate-500" placeholder="Search messages, rooms, people" />
-        </label>
-        <Button variant="ghost" onClick={toggleTheme} className="h-10 w-10 px-0" aria-label="Toggle dark mode">
-          {darkMode ? <Moon size={20} /> : <Sun size={20} />}
-        </Button>
-        <Link to="/app/notifications" className="relative grid h-10 w-10 place-items-center rounded-xl text-slate-300 transition hover:bg-white/8">
-          <Bell size={20} />
-          {unreadCount ? <span className="absolute -right-1 -top-1 grid min-h-5 min-w-5 place-items-center rounded-full bg-brand-500 px-1 text-[10px] font-bold text-white">{unreadCount > 9 ? '9+' : unreadCount}</span> : null}
-        </Link>
-        <Dropdown
-          trigger={<Avatar src={user?.photoURL} name={user?.displayName} status={user?.status} />}
-        >
-          <Link className="block rounded-lg px-3 py-2 text-sm text-slate-300 hover:bg-white/8" to="/app/profile">Profile</Link>
-          <Link className="block rounded-lg px-3 py-2 text-sm text-slate-300 hover:bg-white/8" to="/app/profile/edit">Edit Profile</Link>
-          <Link className="block rounded-lg px-3 py-2 text-sm text-slate-300 hover:bg-white/8" to="/app/settings">Settings</Link>
-        </Dropdown>
       </div>
     </header>
   );
