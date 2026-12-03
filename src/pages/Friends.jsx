@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useOutletContext } from 'react-router-dom';
 import Button from '../components/common/Button.jsx';
 import SearchBar from '../components/common/SearchBar.jsx';
 import { notify } from '../components/common/Toast';
@@ -12,7 +12,7 @@ import { fetchUsersByIds, searchUsers, unblockUser } from '../services/userServi
 
 export default function Friends() {
   const { user } = useAuth();
-  const navigate = useNavigate();
+  const { openDirectMessage } = useOutletContext();
   const [term, setTerm] = useState('');
   const [results, setResults] = useState([]);
   const [requests, setRequests] = useState([]);
@@ -44,7 +44,7 @@ export default function Friends() {
 
   async function messageUser(target) {
     const chatId = await findOrCreatePrivateChat(user, target);
-    navigate(`/app/private/${chatId}`);
+    openDirectMessage({ chatId, contact: target });
   }
 
   async function removeConnection(target) {

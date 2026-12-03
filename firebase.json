@@ -17,6 +17,12 @@
     "rules": "firestore.rules",
     "indexes": "firestore.indexes.json"
   },
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "cleanup"
+    }
+  ],
   "emulators": {
     "auth": {
       "port": 9099

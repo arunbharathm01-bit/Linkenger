@@ -1,4 +1,4 @@
-import { Copy, Crown, Edit3, Pin, Reply, ShieldCheck, Smile, Trash2 } from 'lucide-react';
+import { Copy, Crown, Edit3, Pin, Reply, ShieldCheck, Trash2 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { useState } from 'react';
 import Avatar from '../common/Avatar.jsx';
@@ -36,7 +36,7 @@ function YouTubeEmbed({ videoId }) {
   );
 }
 
-export default function MessageCard({ message, currentUser, onReply, onEdit, onDelete, onReact }) {
+export default function MessageCard({ message, currentUser, onReply, onEdit, onDelete, onProfile }) {
   const isOwn = (message.uid || message.authorId) === currentUser?.uid;
   const isAdmin = currentUser?.role === 'admin';
   const isPending = Boolean(message.isOptimistic || message.pending);
@@ -59,11 +59,11 @@ export default function MessageCard({ message, currentUser, onReply, onEdit, onD
       className="group px-2 py-3 transition hover:bg-white/[0.025] sm:px-3"
     >
       <div className="flex gap-2.5 sm:gap-3">
-        <Avatar src={avatar} name={username} status={message.status} size="sm" />
+        <button type="button" onClick={() => onProfile?.({ uid: message.uid || message.authorId, username, displayName: message.authorName || username, photoURL: avatar, role, status: message.status })} className="shrink-0 rounded-full" aria-label={`View ${username}'s profile`}><Avatar src={avatar} name={username} status={message.status} size="sm" /></button>
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-1.5">
             {role === 'admin' ? <Crown size={15} className="shrink-0 text-[#29b6f6]" /> : <ShieldCheck size={14} className="shrink-0 text-[#8e8e8e]" />}
-            <span className="truncate text-sm font-bold text-[#f0f0f0]">{username}</span>
+            <button type="button" onClick={() => onProfile?.({ uid: message.uid || message.authorId, username, displayName: message.authorName || username, photoURL: avatar, role, status: message.status })} className="truncate text-left text-sm font-bold text-[#f0f0f0] hover:text-[#29b6f6]">{username}</button>
             {message.pinned ? <Pin size={13} className="shrink-0 text-[#29b6f6]" /> : null}
             <time className="ml-auto shrink-0 text-[11px] text-[#8e8e8e]">{formatTime(message.createdAt)}</time>
           </div>
@@ -89,19 +89,12 @@ export default function MessageCard({ message, currentUser, onReply, onEdit, onD
               })}
             </div>
           ) : null}
-          {!deleted ? (
-            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-              <button type="button" onClick={() => onReact(message, '😊')} className="rounded-full px-1.5 py-0.5 text-xs text-[#8e8e8e] transition hover:bg-[#222222] hover:text-[#29b6f6]" aria-label="Add a reaction">😊+</button>
-              {message.reactions && Object.keys(message.reactions).map(([emoji, users]) => <button key={emoji} type="button" onClick={() => onReact(message, emoji)} className="rounded-full bg-[#222222] px-2 py-0.5 text-xs text-[#dedede]">{emoji} {users.length}</button>)}
-              {message.seenBy?.length > 1 ? <span className="text-[11px] text-[#8e8e8e]">Seen by {message.seenBy.length - 1}</span> : null}
-            </div>
-          ) : null}
+          {!deleted && message.seenBy?.length > 1 ? <div className="mt-1.5 text-[11px] text-[#8e8e8e]">Seen by {message.seenBy.length - 1}</div> : null}
         </div>
         {!deleted && !isPending ? (
           <div className="hidden shrink-0 items-start gap-0.5 opacity-0 transition group-hover:flex group-hover:opacity-100 focus-within:flex focus-within:opacity-100 sm:flex">
             {[
               [Reply, 'Reply', () => onReply(message)],
-              [Smile, 'React', () => onReact(message, '👍')],
               [Copy, 'Copy', () => navigator.clipboard.writeText(message.text)],
               ...(canEdit ? [[Edit3, 'Edit', () => onEdit(message)]] : []),
               ...(isOwn || isAdmin ? [[Trash2, 'Delete', () => onDelete(message)]] : []),

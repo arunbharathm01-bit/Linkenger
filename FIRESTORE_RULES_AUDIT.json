@@ -1,6 +1,6 @@
 {
   "score": 4,
-  "summary": "Prototype rules protect private account data, restrict room-message reads and reactions to room members, prevent self-assigned privileged roles, constrain room/message writes, bind message identities to the authenticated profile, and bind friend additions to accepted requests. The local Firestore emulator suite passes all 66 authorization checks.",
+  "summary": "Prototype rules protect private account data, scope new room messages to rooms/{roomId}/messages with a bounded ten-hour expiry, enforce deterministic dms/{sortedUid1_uid2} membership and two-way ignores, gate rooms/news to elevated roles, and constrain reports/comments. The local Firestore emulator suite passes all 72 authorization checks.",
   "findings": [
     {
       "check": "Legacy public profile migration",

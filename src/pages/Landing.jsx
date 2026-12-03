@@ -53,7 +53,7 @@ export default function Landing() {
         {[
           [Users, 'Live communities', 'Public and private rooms with realtime membership.'],
           [ShieldCheck, 'Admin controls', 'Mute, ban, promote, report, and manage users.'],
-          [Sparkles, 'Modern chat UX', 'Typing, reactions, uploads, replies, edits, and search.'],
+          [Sparkles, 'Modern chat UX', 'Fast room messaging, private conversations, uploads, replies, and edits.'],
         ].map(([Icon, title, body]) => (
           <div key={title} className="surface rounded-2xl p-5">
             <Icon className="text-brand-400" />

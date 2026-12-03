@@ -2,6 +2,7 @@ import {
   arrayRemove,
   arrayUnion,
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -10,6 +11,7 @@ import {
   orderBy,
   query,
   serverTimestamp,
+  setDoc,
   updateDoc,
   where,
   writeBatch,
@@ -181,4 +183,21 @@ export async function blockUser(uid, blockedUid) {
 
 export async function unblockUser(uid, blockedUid) {
   await updateDoc(doc(db, 'users', uid), { blocked: arrayRemove(blockedUid) });
+}
+
+export function watchIgnoredUsers(uid, callback, onError = console.error) {
+  if (!uid) return () => {};
+  return onSnapshot(collection(db, 'users', uid, 'ignored'), (snapshot) => {
+    callback(snapshot.docs.map((item) => item.id));
+  }, onError);
+}
+
+export async function setUserIgnored(uid, targetUid, ignored) {
+  if (!uid || !targetUid || uid === targetUid) throw new Error('Choose another member.');
+  const ignoredRef = doc(db, 'users', uid, 'ignored', targetUid);
+  if (ignored) {
+    await setDoc(ignoredRef, { uid: targetUid, createdAt: serverTimestamp() });
+    return;
+  }
+  await deleteDoc(ignoredRef);
 }

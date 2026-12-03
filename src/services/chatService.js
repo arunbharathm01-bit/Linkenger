@@ -4,13 +4,11 @@ import {
   deleteField,
   doc,
   getDoc,
-  getDocs,
   deleteDoc,
   limit,
   onSnapshot,
   orderBy,
   query,
-  runTransaction,
   serverTimestamp,
   setDoc,
   Timestamp,
@@ -55,13 +53,16 @@ function messageData({ author, text, attachments, replyTo, clientMessageId, room
     text: text.trim(),
     attachments,
     replyTo: serializeReply(replyTo),
-    reactions: {},
     seenBy: [author.uid],
     ...(roomId ? { pinned } : {}),
     editedAt: null,
     deletedAt: null,
     clientMessageId,
     createdAt: serverTimestamp(),
+    // Main-room history intentionally expires after ten hours.  Firestore's
+    // server timestamp remains the source of truth for ordering; the expiry is
+    // an explicit timestamp so the scheduled cleanup can batch-delete it.
+    ...(roomId ? { expiresAt: Timestamp.fromMillis(Date.now() + 10 * 60 * 60 * 1000) } : {}),
   };
 }
 
@@ -108,33 +109,40 @@ export function createOptimisticMessage({ roomId, author, text, attachments = []
     text: text.trim(),
     attachments,
     replyTo: serializeReply(replyTo),
-    reactions: {},
     seenBy: [author.uid],
     ...(roomId ? { pinned: false } : {}),
     editedAt: null,
     deletedAt: null,
     createdAt: Timestamp.now(),
+    ...(roomId ? { expiresAt: Timestamp.fromMillis(Date.now() + 10 * 60 * 60 * 1000) } : {}),
     pending: true,
     isOptimistic: true,
   };
 }
 
-export function watchRoomMessages(roomId, callback, count = 60, onError = console.error) {
+export function watchRoomMessages(roomId, callback, count = 100, onError = console.error) {
   if (!roomId) return () => {};
   const q = query(
-    collection(db, 'messages'),
-    where('roomId', '==', roomId),
+    collection(db, 'rooms', roomId, 'messages'),
     orderBy('createdAt', 'desc'),
     limit(count),
   );
   return onSnapshot(
     q,
     (snapshot) => {
-      callback(snapshot.docs.map((item) => ({
-        id: item.id,
-        ...item.data({ serverTimestamps: 'estimate' }),
-        pending: item.metadata.hasPendingWrites,
-      })).reverse());
+      const cutoff = Date.now() - 10 * 60 * 60 * 1000;
+      callback(snapshot.docs
+        .map((item) => ({
+          id: item.id,
+          ...item.data({ serverTimestamps: 'estimate' }),
+          pending: item.metadata.hasPendingWrites,
+        }))
+        .filter((message) => {
+          const createdAt = message.createdAt?.toMillis?.() || Date.now();
+          const expiresAt = message.expiresAt?.toMillis?.();
+          return createdAt >= cutoff && (!expiresAt || expiresAt > Date.now());
+        })
+        .reverse());
     },
     onError,
   );
@@ -143,7 +151,7 @@ export function watchRoomMessages(roomId, callback, count = 60, onError = consol
 export async function sendMessage({ roomId, author, text, attachments = [], replyTo = null, clientMessageId = createClientMessageId() }) {
   validateOutgoingMessage({ roomId, author, text, attachments });
   try {
-    const messageRef = doc(collection(db, 'messages'));
+    const messageRef = doc(collection(db, 'rooms', roomId, 'messages'));
     await setDoc(messageRef, messageData({ roomId, author, text, attachments, replyTo, clientMessageId }));
     return messageRef;
   } catch (error) {
@@ -152,52 +160,25 @@ export async function sendMessage({ roomId, author, text, attachments = [], repl
   }
 }
 
-export async function editMessage(messageId, text) {
-  await updateDoc(doc(db, 'messages', messageId), {
+export async function editMessage(roomId, messageId, text) {
+  await updateDoc(doc(db, 'rooms', roomId, 'messages', messageId), {
     text: text.trim(),
     editedAt: serverTimestamp(),
   });
 }
 
-export async function deleteMessage(messageId) {
-  await deleteDoc(doc(db, 'messages', messageId));
+export async function deleteMessage(roomId, messageId) {
+  await deleteDoc(doc(db, 'rooms', roomId, 'messages', messageId));
 }
 
-export async function hardDeleteMessage(messageId) {
-  await deleteDoc(doc(db, 'messages', messageId));
-}
-
-function reactionMap(snapshot) {
-  return snapshot.docs.reduce((result, item) => {
-    const reaction = item.data();
-    if (!result[reaction.emoji]) result[reaction.emoji] = [];
-    result[reaction.emoji].push(reaction.uid);
-    return result;
-  }, {});
-}
-
-export function watchMessageReactions(messageId, callback) {
-  if (!messageId) return () => {};
-  return onSnapshot(collection(db, 'messages', messageId, 'reactions'), (snapshot) => callback(reactionMap(snapshot)));
-}
-
-export async function reactToMessage(roomId, messageId, emoji, uid, hasReacted = false) {
-  const reactionRef = doc(db, 'messages', messageId, 'reactions', `${uid}_${emoji}`);
-  if (hasReacted) {
-    await deleteDoc(reactionRef);
-    return;
-  }
-  await setDoc(reactionRef, { uid, emoji, roomId, createdAt: serverTimestamp() });
-}
-
-export async function markSeen(messageId, uid) {
-  await updateDoc(doc(db, 'messages', messageId), {
+export async function markSeen(roomId, messageId, uid) {
+  await updateDoc(doc(db, 'rooms', roomId, 'messages', messageId), {
     seenBy: arrayUnion(uid),
   });
 }
 
 export async function markPrivateMessageSeen(chatId, messageId, uid) {
-  await updateDoc(doc(db, 'privateChats', chatId, 'messages', messageId), {
+  await updateDoc(doc(db, 'dms', chatId, 'messages', messageId), {
     seenBy: arrayUnion(uid),
   });
 }
@@ -211,24 +192,24 @@ export async function setTyping(roomId, uid, profile, isTyping) {
   });
 }
 
-export function watchPrivateChat(chatId, callback) {
+export function watchPrivateChat(chatId, callback, onError = console.error) {
   if (!chatId) return () => {};
-  return onSnapshot(doc(db, 'privateChats', chatId), (snapshot) => {
+  return onSnapshot(doc(db, 'dms', chatId), (snapshot) => {
     callback(snapshot.exists() ? { id: snapshot.id, ...snapshot.data() } : null);
-  });
+  }, onError);
 }
 
-export function watchPrivateChats(uid, callback) {
+export function watchPrivateChats(uid, callback, onError = console.error) {
   if (!uid) return () => {};
-  const q = query(collection(db, 'privateChats'), where('members', 'array-contains', uid), orderBy('updatedAt', 'desc'), limit(40));
+  const q = query(collection(db, 'dms'), where('members', 'array-contains', uid), orderBy('updatedAt', 'desc'), limit(40));
   return onSnapshot(q, (snapshot) => {
     callback(snapshot.docs.map((item) => ({ id: item.id, ...item.data() })));
-  });
+  }, onError);
 }
 
 export function watchPrivateMessages(chatId, callback, count = 60, onError = console.error) {
   if (!chatId) return () => {};
-  const q = query(collection(db, 'privateChats', chatId, 'messages'), orderBy('createdAt', 'desc'), limit(count));
+  const q = query(collection(db, 'dms', chatId, 'messages'), orderBy('createdAt', 'desc'), limit(count));
   return onSnapshot(
     q,
     (snapshot) => {
@@ -243,21 +224,14 @@ export function watchPrivateMessages(chatId, callback, count = 60, onError = con
 }
 
 export async function findOrCreatePrivateChat(currentUser, otherUser) {
+  if (!currentUser?.uid || !otherUser?.uid) throw new Error('Choose a user to message.');
   const members = [currentUser.uid, otherUser.uid].sort();
-  const chatRef = doc(db, 'privateChats', members.join('_'));
+  const chatRef = doc(db, 'dms', members.join('_'));
   const direct = await getDoc(chatRef);
-  if (direct.exists()) return chatRef.id;
-
-  // Preserve conversations created before stable IDs were introduced.
-  const q = query(collection(db, 'privateChats'), where('members', 'array-contains', currentUser.uid), limit(100));
-  const snapshot = await getDocs(q);
-  const existing = snapshot.docs.find((item) => item.data().members.includes(otherUser.uid));
-  if (existing) return existing.id;
-
-  await runTransaction(db, async (transaction) => {
-    const chat = await transaction.get(chatRef);
-    if (!chat.exists()) {
-      transaction.set(chatRef, {
+  if (!direct.exists()) {
+    // Initialise the deterministic dms/{sortedUid1_uid2} document before a
+    // listener attaches.  This prevents the transient empty/blank DM screen.
+    await setDoc(chatRef, {
         members,
         memberProfiles: {
           [currentUser.uid]: {
@@ -276,9 +250,8 @@ export async function findOrCreatePrivateChat(currentUser, otherUser) {
         lastMessage: '',
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
-      });
-    }
-  });
+      }, { merge: true });
+  }
   return chatRef.id;
 }
 
@@ -287,9 +260,9 @@ export async function sendPrivateMessage({ chatId, author, text, attachments = [
   if (!chatId) throw new Error('Choose a conversation before sending a message.');
   try {
     const batch = writeBatch(db);
-    const messageRef = doc(collection(db, 'privateChats', chatId, 'messages'));
+    const messageRef = doc(collection(db, 'dms', chatId, 'messages'));
     batch.set(messageRef, messageData({ author, text, attachments, replyTo, clientMessageId }));
-    batch.update(doc(db, 'privateChats', chatId), {
+    batch.update(doc(db, 'dms', chatId), {
       lastMessage: text.trim() || `${attachments.length} attachment`,
       updatedAt: serverTimestamp(),
     });
@@ -302,26 +275,12 @@ export async function sendPrivateMessage({ chatId, author, text, attachments = [
 }
 
 export async function editPrivateMessage(chatId, messageId, text) {
-  await updateDoc(doc(db, 'privateChats', chatId, 'messages', messageId), {
+  await updateDoc(doc(db, 'dms', chatId, 'messages', messageId), {
     text: text.trim(),
     editedAt: serverTimestamp(),
   });
 }
 
 export async function deletePrivateMessage(chatId, messageId) {
-  await deleteDoc(doc(db, 'privateChats', chatId, 'messages', messageId));
-}
-
-export function watchPrivateMessageReactions(chatId, messageId, callback) {
-  if (!chatId || !messageId) return () => {};
-  return onSnapshot(collection(db, 'privateChats', chatId, 'messages', messageId, 'reactions'), (snapshot) => callback(reactionMap(snapshot)));
-}
-
-export async function reactToPrivateMessage(chatId, messageId, emoji, uid, hasReacted = false) {
-  const reactionRef = doc(db, 'privateChats', chatId, 'messages', messageId, 'reactions', `${uid}_${emoji}`);
-  if (hasReacted) {
-    await deleteDoc(reactionRef);
-    return;
-  }
-  await setDoc(reactionRef, { uid, emoji, chatId, createdAt: serverTimestamp() });
+  await deleteDoc(doc(db, 'dms', chatId, 'messages', messageId));
 }

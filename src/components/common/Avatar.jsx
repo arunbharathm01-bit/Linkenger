@@ -1,5 +1,5 @@
-export default function Avatar({ src, name = 'User', size = 'md', status }) {
-  const sizes = { xs: 'h-6 w-6 text-[10px]', sm: 'h-8 w-8 text-xs', md: 'h-11 w-11 text-sm', lg: 'h-20 w-20 text-xl' };
+export default function Avatar({ src, name = 'User', size = 'md', status, className = '' }) {
+  const sizes = { xs: 'h-6 w-6 text-[10px]', sm: 'h-8 w-8 text-xs', md: 'h-11 w-11 text-sm', lg: 'h-20 w-20 text-xl', xl: 'h-[76px] w-[76px] text-2xl' };
   const statusColors = {
     online: 'bg-emerald-400',
     away: 'bg-amber-400',
@@ -8,7 +8,7 @@ export default function Avatar({ src, name = 'User', size = 'md', status }) {
   };
 
   return (
-    <div className={`relative shrink-0 overflow-visible rounded-full ${sizes[size]}`}>
+    <div className={`relative shrink-0 overflow-visible rounded-full ${sizes[size]} ${className}`}>
       {src ? (
         <img src={src} alt={name} className="h-full w-full rounded-full object-cover" />
       ) : (

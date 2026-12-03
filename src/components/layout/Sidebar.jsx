@@ -1,16 +1,13 @@
 import { useState } from 'react';
 import {
-  Box,
   ChevronRight,
   Crown,
   Gamepad2,
-  Gem,
   Hash,
   LogOut,
   Newspaper,
   ScrollText,
   ShoppingBag,
-  Sparkles,
   Trophy,
   UsersRound,
   Wrench,
@@ -21,34 +18,31 @@ import { useAuth } from '../../contexts/AuthContext.jsx';
 import { logout } from '../../services/authService';
 
 const navigation = [
-  { label: 'Room list', to: '/app/rooms', icon: Hash },
+  { label: 'Room list', action: 'rooms', icon: Hash },
   { label: 'Friends wall', to: '/app/friends', icon: UsersRound },
-  { label: 'News', to: '/app/notifications', icon: Newspaper },
+  { label: 'News', action: 'news', icon: Newspaper },
   { label: 'Game', to: '/app/private', icon: Gamepad2 },
-  { label: 'Buy SVIP', icon: Gem },
   { label: 'Membership', icon: Crown },
-  { label: '3D Vibes', icon: Box },
-  { label: 'Username Wings', icon: Sparkles },
-  { label: 'Rules', icon: ScrollText },
+  { label: 'Rules', action: 'rules', icon: ScrollText },
   { label: 'Tools', icon: Wrench, expandable: true },
   { label: 'Store', icon: ShoppingBag, expandable: true },
   { label: 'Games', icon: Gamepad2, expandable: true },
   { label: 'Leaderboards', icon: Trophy, expandable: true },
 ];
 
-function MenuItem({ item, expanded, onToggle, onNavigate }) {
+function MenuItem({ item, expanded, onToggle, onNavigate, onAction }) {
   const Icon = item.icon;
   const className = 'flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-medium text-[#dedede] transition hover:bg-white/5 hover:text-white';
   const contents = <><Icon size={18} className="shrink-0 text-[#29b6f6]" /><span className="min-w-0 flex-1">{item.label}</span>{item.expandable ? <ChevronRight size={16} className={`text-[#8e8e8e] transition ${expanded ? 'rotate-90' : ''}`} /> : null}</>;
 
   if (item.expandable || !item.to) {
-    return <button type="button" className={className} onClick={() => item.expandable && onToggle(item.label)} aria-expanded={item.expandable ? expanded : undefined}>{contents}</button>;
+    return <button type="button" className={className} onClick={() => item.expandable ? onToggle(item.label) : onAction?.(item.action)} aria-expanded={item.expandable ? expanded : undefined}>{contents}</button>;
   }
 
   return <NavLink to={item.to} onClick={onNavigate} className={({ isActive }) => `${className} ${isActive ? 'bg-[#222222] text-white' : ''}`}>{contents}</NavLink>;
 }
 
-export default function Sidebar({ open, onNavigate }) {
+export default function Sidebar({ open, onNavigate, onAction }) {
   const { user } = useAuth();
   const [expanded, setExpanded] = useState(null);
 
@@ -80,7 +74,7 @@ export default function Sidebar({ open, onNavigate }) {
       <nav className="max-h-[min(68dvh,37rem)] space-y-0.5 overflow-y-auto pr-0.5">
         {navigation.map((item) => (
           <div key={item.label}>
-            <MenuItem item={item} expanded={expanded === item.label} onToggle={setExpanded} onNavigate={onNavigate} />
+            <MenuItem item={item} expanded={expanded === item.label} onToggle={setExpanded} onNavigate={onNavigate} onAction={onAction} />
             {item.expandable && expanded === item.label ? (
               <div className="ml-9 border-l border-[#262626] pb-1 pl-3 text-xs text-[#8e8e8e]">
                 <p className="py-1.5">Coming soon</p>

@@ -517,6 +517,34 @@ securityTest('[DENY] a message author changes protected message fields on update
   await assertFails(alice.doc('messages/public-alice').update({ authorId: 'bob' }));
 });
 
+// Nested room feed and explicit ten-hour expiry
+securityTest('[ALLOW] a room member writes to the normalized room message path with a ten-hour expiry', async () => {
+  const alice = dbFor('alice', { email: 'alice@example.com', email_verified: true });
+  await assertSucceeds(alice.doc('rooms/public-room/messages/nested-message').set(roomMessage({
+    expiresAt: Timestamp.fromMillis(Date.now() + 10 * 60 * 60 * 1000),
+    clientMessageId: 'nested-message-alice-001',
+  })));
+});
+
+securityTest('[DENY] a room message on the normalized path omits its expiry', async () => {
+  const alice = dbFor('alice', { email: 'alice@example.com', email_verified: true });
+  await assertFails(alice.doc('rooms/public-room/messages/no-expiry').set(roomMessage({
+    clientMessageId: 'nested-message-alice-002',
+  })));
+});
+
+securityTest('[ALLOW] a user creates and removes only their own ignored-user relation', async () => {
+  const alice = dbFor('alice', { email: 'alice@example.com', email_verified: true });
+  const ignoreRef = alice.doc('users/alice/ignored/bob');
+  await assertSucceeds(ignoreRef.set({ uid: 'bob', createdAt: serverTimestamp() }));
+  await assertSucceeds(ignoreRef.delete());
+});
+
+securityTest('[DENY] a user changes another member\'s ignored-user relation', async () => {
+  const bob = dbFor('bob', { email: 'bob@example.com', email_verified: true });
+  await assertFails(bob.doc('users/alice/ignored/bob').set({ uid: 'bob', createdAt: serverTimestamp() }));
+});
+
 // Reactions
 securityTest('[ALLOW] an authorized room member creates their own reaction', async () => {
   const alice = dbFor('alice', { email: 'alice@example.com', email_verified: true });
@@ -604,6 +632,29 @@ securityTest('[ALLOW] mutual unblocked friends create the deterministic private 
   const dianaProfile = userData('diana', { friends: ['alice'] });
   const alice = dbFor('alice', { email: 'alice@example.com', email_verified: true });
   await assertSucceeds(alice.doc('privateChats/alice_diana').set(privateChatData(aliceProfile, dianaProfile)));
+});
+
+securityTest('[ALLOW] mutual friends create and message the new deterministic dms path', async () => {
+  const aliceProfile = userData('alice', { friends: ['bob', 'diana'] });
+  const bobProfile = userData('bob', { friends: ['alice'] });
+  const alice = dbFor('alice', { email: 'alice@example.com', email_verified: true });
+  await assertSucceeds(alice.doc('dms/alice_bob').set(privateChatData(aliceProfile, bobProfile)));
+  await assertSucceeds(alice.doc('dms/alice_bob/messages/new-dm-message').set(privateMessage({
+    clientMessageId: 'new-dm-message-alice-001',
+  })));
+});
+
+securityTest('[DENY] a dms write is blocked once either member ignores the other', async () => {
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await context.firestore().doc('dms/alice_bob').set(privateChatData(
+      userData('alice', { friends: ['bob', 'diana'] }), userData('bob', { friends: ['alice'] }),
+    ));
+    await context.firestore().doc('users/bob/ignored/alice').set({ uid: 'alice', createdAt: FIXTURE_TIME });
+  });
+  const alice = dbFor('alice', { email: 'alice@example.com', email_verified: true });
+  await assertFails(alice.doc('dms/alice_bob/messages/blocked-dm-message').set(privateMessage({
+    clientMessageId: 'blocked-dm-message-alice-1',
+  })));
 });
 
 securityTest('[DENY] a private-chat creator falsifies the other member\'s profile', async () => {

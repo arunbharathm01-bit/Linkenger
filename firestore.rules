@@ -48,12 +48,13 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      return isTrustedAdminIdentity()
-        && userDoc(request.auth.uid).data.role == 'admin';
+      return signedIn()
+        && userDoc(request.auth.uid).data.role in ['admin', 'superadmin', 'owner'];
     }
 
     function isModerator() {
-      return isAdmin();
+      return signedIn()
+        && userDoc(request.auth.uid).data.role in ['moderator', 'admin', 'superadmin', 'owner'];
     }
 
     function isValidUid(value) {
@@ -114,7 +115,7 @@ service cloud.firestore {
         && isValidUrlOrEmpty(request.resource.data.coverURL, 2048)
         && request.resource.data.bio is string
         && request.resource.data.bio.size() <= 220
-        && request.resource.data.role in ['user', 'admin']
+        && request.resource.data.role in ['user', 'moderator', 'admin', 'superadmin', 'owner']
         && request.resource.data.status in ['online', 'away', 'busy', 'offline']
         && request.resource.data.isMuted is bool
         && request.resource.data.isBanned is bool
@@ -155,7 +156,7 @@ service cloud.firestore {
         && isValidUrlOrEmpty(request.resource.data.coverURL, 2048)
         && request.resource.data.bio is string
         && request.resource.data.bio.size() <= 220
-        && request.resource.data.role in ['user', 'admin']
+        && request.resource.data.role in ['user', 'moderator', 'admin', 'superadmin', 'owner']
         && request.resource.data.status in ['online', 'away', 'busy', 'offline']
         && request.resource.data.country is string
         && request.resource.data.country.size() <= 60
@@ -274,6 +275,11 @@ service cloud.firestore {
         || firstUid in userDoc(secondUid).data.blocked;
     }
 
+    function isIgnoredPair(firstUid, secondUid) {
+      return exists(/databases/$(database)/documents/users/$(firstUid)/ignored/$(secondUid))
+        || exists(/databases/$(database)/documents/users/$(secondUid)/ignored/$(firstUid));
+    }
+
     function isUnblockedFriendPair(members) {
       return members is list
         && members.size() == 2
@@ -283,11 +289,13 @@ service cloud.firestore {
           (members[0] == request.auth.uid
             && members[1] in userDoc(request.auth.uid).data.friends
             && request.auth.uid in userDoc(members[1]).data.friends
-            && !isBlockedPair(request.auth.uid, members[1]))
+            && !isBlockedPair(request.auth.uid, members[1])
+            && !isIgnoredPair(request.auth.uid, members[1]))
           || (members[1] == request.auth.uid
             && members[0] in userDoc(request.auth.uid).data.friends
             && request.auth.uid in userDoc(members[0]).data.friends
-            && !isBlockedPair(request.auth.uid, members[0]))
+            && !isBlockedPair(request.auth.uid, members[0])
+            && !isIgnoredPair(request.auth.uid, members[0]))
         );
     }
 
@@ -420,14 +428,14 @@ service cloud.firestore {
     function isValidMessageData() {
       return request.resource.data.keys().hasAll([
           'authorId', 'authorName', 'authorPhoto', 'authorRole', 'text',
-          'attachments', 'replyTo', 'reactions', 'seenBy', 'editedAt',
+          'attachments', 'replyTo', 'seenBy', 'editedAt',
           'deletedAt', 'createdAt'
         ])
         && request.resource.data.keys().hasOnly([
           'roomId', 'uid', 'username', 'avatar', 'role', 'authorId',
           'authorName', 'authorPhoto', 'authorRole', 'text', 'attachments',
           'replyTo', 'reactions', 'seenBy', 'pinned', 'editedAt', 'deletedAt',
-          'clientMessageId', 'createdAt'
+          'clientMessageId', 'createdAt', 'expiresAt'
         ])
         && isValidUid(request.resource.data.authorId)
         && request.resource.data.authorName is string
@@ -439,8 +447,9 @@ service cloud.firestore {
         && hasValidMessageAttachments()
         && isValidReply()
         && hasValidMessageAliases()
-        && request.resource.data.reactions is map
-        && request.resource.data.reactions.size() == 0
+        && (!('reactions' in request.resource.data)
+          || (request.resource.data.reactions is map
+            && request.resource.data.reactions.size() == 0))
         && isValidUserList(request.resource.data.seenBy, 500)
         && (request.resource.data.editedAt == null || request.resource.data.editedAt is timestamp)
         && (request.resource.data.deletedAt == null || request.resource.data.deletedAt is timestamp)
@@ -464,7 +473,8 @@ service cloud.firestore {
         && request.resource.data.authorRole == request.resource.data.role
         && request.auth.uid in request.resource.data.seenBy
         && request.resource.data.seenBy.size() == 1
-        && request.resource.data.reactions.size() == 0
+        && (!('reactions' in request.resource.data)
+          || request.resource.data.reactions.size() == 0)
         && request.resource.data.editedAt == null
         && request.resource.data.deletedAt == null
         && 'clientMessageId' in request.resource.data
@@ -478,10 +488,23 @@ service cloud.firestore {
         && request.resource.data.pinned is bool;
     }
 
+    function hasTenHourExpiry() {
+      return request.resource.data.expiresAt is timestamp
+        && request.resource.data.expiresAt > request.time + duration.value(9, 'h')
+        && request.resource.data.expiresAt < request.time + duration.value(11, 'h');
+    }
+
+    function isValidNestedRoomMessage(roomId) {
+      return isValidRoomMessage()
+        && request.resource.data.roomId == roomId
+        && hasTenHourExpiry();
+    }
+
     function isValidPrivateMessage() {
       return isValidMessageData()
         && !('roomId' in request.resource.data)
-        && !('pinned' in request.resource.data);
+        && !('pinned' in request.resource.data)
+        && !('expiresAt' in request.resource.data);
     }
 
     function hasValidRoomMessageAuthor() {
@@ -617,8 +640,9 @@ service cloud.firestore {
           'userId', 'type', 'title', 'body', 'entityId', 'read', 'createdAt', 'readAt'
         ])
         && isValidUid(request.resource.data.userId)
-        && request.resource.data.type == 'friend-request'
-        && request.resource.data.title == 'New friend request'
+        && request.resource.data.type in ['friend-request', 'admin-report']
+        && request.resource.data.title is string
+        && request.resource.data.title.size() <= 80
         && request.resource.data.body is string
         && request.resource.data.body.size() <= 120
         && request.resource.data.entityId is string
@@ -634,9 +658,10 @@ service cloud.firestore {
           'reporterId', 'reason', 'details', 'createdAt', 'status'
         ])
         && request.resource.data.keys().hasOnly([
-          'reporterId', 'reason', 'details', 'messageId', 'createdAt', 'status', 'updatedAt'
+          'reporterId', 'targetUid', 'reason', 'details', 'messageId', 'createdAt', 'status', 'updatedAt'
         ])
         && isValidUid(request.resource.data.reporterId)
+        && (!('targetUid' in request.resource.data) || isValidUid(request.resource.data.targetUid))
         && request.resource.data.reason is string
         && request.resource.data.reason.size() >= 1
         && request.resource.data.reason.size() <= 120
@@ -662,6 +687,18 @@ service cloud.firestore {
           || canClaimTrustedAdminRole(uid)
           || (isAdmin() && isValidUser(uid) && publicProfileIsSynchronized(uid)));
       allow delete: if isAdmin();
+    }
+
+    match /users/{uid}/ignored/{targetUid} {
+      allow read: if isSelf(uid);
+      allow create: if isSelf(uid)
+        && targetUid != uid
+        && exists(/databases/$(database)/documents/publicUsers/$(targetUid))
+        && request.resource.data.keys().hasOnly(['uid', 'createdAt'])
+        && request.resource.data.uid == targetUid
+        && request.resource.data.createdAt == request.time;
+      allow delete: if isSelf(uid);
+      allow update: if false;
     }
 
     match /publicUsers/{uid} {
@@ -712,7 +749,7 @@ service cloud.firestore {
       allow read: if isAdmin()
         || (signedIn() && resource.data.visibility == 'public')
         || isRoomMember(resource);
-      allow create: if isAdmin()
+      allow create: if isModerator()
         && isValidRoomData()
         && request.resource.data.ownerId == request.auth.uid
         && request.auth.uid in request.resource.data.members;
@@ -723,6 +760,26 @@ service cloud.firestore {
         || (roomId != 'main' && isRoomMember(resource) && isLeaveRoomUpdate())
       );
       allow delete: if isAdmin() && roomId != 'main';
+
+      // Room messages are kept underneath their room so the client can use a
+      // simple ordered, bounded real-time listener without a composite index.
+      match /messages/{messageId} {
+        allow read: if canAccessRoom(roomId);
+        allow create: if notMutedOrBanned()
+          && isValidNestedRoomMessage(roomId)
+          && hasValidMessageAuthor()
+          && request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomId)).data.members;
+        allow update: if canAccessRoom(roomId)
+          && isValidNestedRoomMessage(roomId)
+          && ((request.auth.uid == resource.data.authorId && (
+              isOwnMessageEdit()
+              || isOwnMessageSoftDelete()
+            ))
+            || isSeenUpdate()
+            || isModerator());
+        allow delete: if canAccessRoom(roomId)
+          && (request.auth.uid == resource.data.authorId || isModerator());
+      }
     }
 
     match /messages/{messageId} {
@@ -806,10 +863,46 @@ service cloud.firestore {
       }
     }
 
+    // New deterministic direct-message paths.  privateChats remains readable
+    // only for legacy records; all new client traffic uses dms/{sorted UIDs}.
+    match /dms/{chatId} {
+      allow read: if isAdmin() || isPrivateChatMember(resource);
+      allow create: if notMutedOrBanned()
+        && isValidPrivateChat()
+        && privateChatProfilesMatchDirectory()
+        && isUnblockedFriendPair(request.resource.data.members)
+        && chatId == request.resource.data.members[0] + '_' + request.resource.data.members[1];
+      allow update: if (isAdmin() && isValidPrivateChat())
+        || (canSendPrivateChat(resource) && isPrivateChatActivityUpdate());
+      allow delete: if isAdmin();
+
+      match /messages/{messageId} {
+        allow read: if isAdmin() || isPrivateChatMember(get(/databases/$(database)/documents/dms/$(chatId)));
+        allow create: if notMutedOrBanned()
+          && hasValidMessageAuthor()
+          && isValidPrivateMessage()
+          && canSendPrivateChat(get(/databases/$(database)/documents/dms/$(chatId)));
+        allow update: if isValidPrivateMessage()
+          && (isAdmin()
+            || (canSendPrivateChat(get(/databases/$(database)/documents/dms/$(chatId)))
+              && request.auth.uid == resource.data.authorId && (
+                isOwnMessageEdit()
+                || isOwnMessageSoftDelete()
+              ))
+            || (isPrivateChatMember(get(/databases/$(database)/documents/dms/$(chatId)))
+              && isSeenUpdate()));
+        allow delete: if isAdmin()
+          || (canSendPrivateChat(get(/databases/$(database)/documents/dms/$(chatId)))
+            && request.auth.uid == resource.data.authorId);
+      }
+    }
+
     match /notifications/{notificationId} {
       allow read, delete: if signedIn() && request.auth.uid == resource.data.userId;
       allow create: if signedIn()
         && isValidNotification()
+        && request.resource.data.type == 'friend-request'
+        && request.resource.data.title == 'New friend request'
         && notificationId == request.auth.uid + '_' + request.resource.data.userId
         && request.resource.data.userId != request.auth.uid
         && request.resource.data.entityId == notificationId
@@ -873,6 +966,46 @@ service cloud.firestore {
       allow read: if isModerator();
       allow update: if isModerator() && isValidReport();
       allow delete: if isModerator();
+    }
+
+    match /news/{newsId} {
+      allow read: if signedIn();
+      allow create: if isModerator()
+        && request.resource.data.keys().hasOnly([
+          'authorId', 'authorName', 'authorPhoto', 'body', 'reactions', 'createdAt'
+        ])
+        && request.resource.data.authorId == request.auth.uid
+        && request.resource.data.authorName == userDoc(request.auth.uid).data.username
+        && request.resource.data.authorPhoto == userDoc(request.auth.uid).data.photoURL
+        && request.resource.data.body is string
+        && request.resource.data.body.size() >= 1
+        && request.resource.data.body.size() <= 4000
+        && request.resource.data.reactions is map
+        && request.resource.data.reactions.keys().hasAll(['👍', '👎', '🩷', '😆'])
+        && request.resource.data.reactions.keys().hasOnly(['👍', '👎', '🩷', '😆'])
+        && request.resource.data.reactions['👍'] == 0
+        && request.resource.data.reactions['👎'] == 0
+        && request.resource.data.reactions['🩷'] == 0
+        && request.resource.data.reactions['😆'] == 0
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if isModerator();
+
+      match /comments/{commentId} {
+        allow read: if signedIn();
+        allow create: if notMutedOrBanned()
+          && request.resource.data.keys().hasOnly([
+            'authorId', 'authorName', 'authorPhoto', 'text', 'createdAt'
+          ])
+          && request.resource.data.authorId == request.auth.uid
+          && request.resource.data.authorName == userDoc(request.auth.uid).data.username
+          && request.resource.data.authorPhoto == userDoc(request.auth.uid).data.photoURL
+          && request.resource.data.text is string
+          && request.resource.data.text.size() >= 1
+          && request.resource.data.text.size() <= 1000
+          && request.resource.data.createdAt == request.time;
+        allow delete: if isModerator() || request.auth.uid == resource.data.authorId;
+        allow update: if false;
+      }
     }
   }
 }

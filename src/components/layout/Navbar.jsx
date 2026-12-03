@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import Avatar from '../common/Avatar.jsx';
 import Dropdown from '../common/Dropdown.jsx';
+import DirectMessagesPopover from '../chat/DirectMessagesPopover.jsx';
 import { notify } from '../common/Toast';
 import { watchNotifications } from '../../services/notificationService';
 
@@ -25,10 +26,11 @@ function playNotificationSound() {
 
 const iconButton = 'relative grid h-9 w-9 shrink-0 place-items-center rounded-full text-[#b8b8b8] transition hover:bg-white/5 hover:text-[#29b6f6]';
 
-export default function Navbar({ onMenu }) {
+export default function Navbar({ onMenu, onOpenDirectMessage, onOpenRooms }) {
   const { user } = useAuth();
   const [unreadCount, setUnreadCount] = useState(0);
   const previousNotificationIds = useRef(null);
+  const [privateOpen, setPrivateOpen] = useState(false);
 
   useEffect(() => watchNotifications(user?.uid, (notifications) => {
     const unread = notifications.filter((item) => !item.read);
@@ -50,13 +52,13 @@ export default function Navbar({ onMenu }) {
         <button type="button" onClick={onMenu} className={iconButton} aria-label="Open navigation menu" title="Menu"><Menu size={21} /></button>
         <div className="flex min-w-0 items-center gap-0.5 sm:gap-1">
           <button type="button" onClick={() => notify.info('Gifts are coming soon.')} className={iconButton} aria-label="Gifts" title="Gifts"><Gift size={18} /></button>
-          <Link to="/app/private" className={iconButton} aria-label="Direct messages" title="Direct messages"><Mail size={18} /></Link>
+          <button type="button" onClick={() => setPrivateOpen((value) => !value)} className={iconButton} aria-label="Direct messages" title="Direct messages"><Mail size={18} /></button>
           <Link to="/app/friends" className={iconButton} aria-label="Friend requests" title="Friend requests"><UserPlus size={18} /></Link>
           <Link to="/app/notifications" className={iconButton} aria-label="Notifications" title="Notifications">
             <Bell size={18} />
             {unreadCount ? <span className="absolute right-0.5 top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-[#29b6f6] px-1 text-[9px] font-bold text-[#141414]">{unreadCount > 9 ? '9+' : unreadCount}</span> : null}
           </Link>
-          <Link to="/app/rooms" className={iconButton} aria-label="Rooms" title="Rooms"><LayoutGrid size={18} /></Link>
+          <button type="button" onClick={onOpenRooms} className={iconButton} aria-label="Rooms" title="Rooms"><LayoutGrid size={18} /></button>
           <Dropdown trigger={<span className="grid h-9 w-9 place-items-center"><Avatar src={user?.photoURL} name={user?.displayName} status={user?.status} size="sm" /></span>}>
             <Link className="block rounded-lg px-3 py-2 text-sm text-slate-300 hover:bg-white/8" to="/app/profile">Profile</Link>
             <Link className="block rounded-lg px-3 py-2 text-sm text-slate-300 hover:bg-white/8" to="/app/profile/edit">Edit Profile</Link>
@@ -64,6 +66,7 @@ export default function Navbar({ onMenu }) {
           </Dropdown>
         </div>
       </div>
+      <DirectMessagesPopover open={privateOpen} onClose={() => setPrivateOpen(false)} onOpenChat={onOpenDirectMessage} />
     </header>
   );
 }

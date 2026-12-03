@@ -12,7 +12,6 @@ const Login = lazy(() => import('./pages/Login.jsx'));
 const Register = lazy(() => import('./pages/Register.jsx'));
 const ForgotPassword = lazy(() => import('./pages/ForgotPassword.jsx'));
 const PublicChat = lazy(() => import('./pages/PublicChat.jsx'));
-const PrivateChat = lazy(() => import('./pages/PrivateChat.jsx'));
 const Friends = lazy(() => import('./pages/Friends.jsx'));
 const Notifications = lazy(() => import('./pages/Notifications.jsx'));
 const Profile = lazy(() => import('./pages/Profile.jsx'));
@@ -60,7 +59,7 @@ export default function App() {
               <Route path="/app" element={<Navigate to="/app/chat/main" replace />} />
               <Route path="/app/home" element={<Navigate to="/app/chat/main" replace />} />
               <Route path="/app/chat/:roomId?" element={<Page><PublicChat /></Page>} />
-              <Route path="/app/private/:chatId?" element={<Page><PrivateChat /></Page>} />
+              <Route path="/app/private/:chatId?" element={<Navigate to="/app/chat/main" replace />} />
               <Route path="/app/friends" element={<Page><Friends /></Page>} />
               <Route path="/app/notifications" element={<Page><Notifications /></Page>} />
               <Route path="/app/profile/:uid?" element={<Page><Profile /></Page>} />

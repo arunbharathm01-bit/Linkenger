@@ -37,4 +37,11 @@ export default [
       'react-refresh/only-export-components': 'off',
     },
   },
+  {
+    files: ['functions/**/*.js'],
+    languageOptions: {
+      globals: globals.node,
+      parserOptions: { sourceType: 'commonjs' },
+    },
+  },
 ];
