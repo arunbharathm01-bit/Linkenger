@@ -9,6 +9,7 @@ import { findOrCreatePrivateChat } from '../../services/chatService';
 import { sendFriendRequest } from '../../services/notificationService';
 import { createUserReport } from '../../services/moderationService';
 import { setUserIgnored, watchIgnoredUsers } from '../../services/userService';
+import { isUserOnline, presenceStatus } from '../../lib/presence';
 import { notify } from '../common/Toast';
 
 const tabs = ['Info', 'About me', 'Friends', 'Gifts'];
@@ -47,7 +48,7 @@ export default function ProfileModal({ user, open, onClose, onOpenPrivate }) {
     ['Language', user?.language || '—'],
     ['Member since', formatDate(user?.createdAt)],
     ['Current room', user?.currentRoom || 'Main room'],
-    ['Last seen', user?.status === 'online' ? 'Online now' : formatDate(user?.lastSeen)],
+    ['Last seen', isUserOnline(user) ? 'Online now' : formatDate(user?.lastSeen)],
   ], [user]);
 
   async function handlePrivate() {
@@ -107,7 +108,7 @@ export default function ProfileModal({ user, open, onClose, onOpenPrivate }) {
             <button type="button" className="grid h-8 w-8 place-items-center rounded-full bg-black/35 text-white transition hover:bg-black/60" onClick={onClose} aria-label="Close profile"><X size={17} /></button>
           </div>
           <div className="-mt-10 flex items-end gap-3 px-4">
-            <Avatar src={user.photoURL} name={user.displayName || user.username} size="xl" status={user.status} className="rounded-2xl ring-4 ring-[#1c1c1c]" />
+            <Avatar src={user.photoURL} name={user.displayName || user.username} size="xl" status={presenceStatus(user)} className="rounded-2xl ring-4 ring-[#1c1c1c]" />
             <div className="min-w-0 pb-1"><div className="flex items-center gap-2"><h3 className="truncate text-xl font-bold text-white">{user.displayName || user.username}</h3><Badge>{user.role || 'member'}</Badge></div><p className="truncate text-sm text-[#8e8e8e]">@{user.username || 'member'}</p></div>
           </div>
           <div className="mt-4 flex gap-2 px-4"><span className="inline-flex items-center gap-1 rounded-full bg-[#222222] px-3 py-1 text-xs text-[#dedede]"><Star size={13} className="text-[#29b6f6]" /> {user.stars ?? 0}</span><span className="rounded-full bg-[#222222] px-3 py-1 text-xs text-[#dedede]">♥ {user.likes ?? 0}</span></div>

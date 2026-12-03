@@ -1,8 +1,7 @@
-import { Copy, Crown, Edit3, Pin, Reply, ShieldCheck, Trash2 } from 'lucide-react';
+import { Crown, Pin, ShieldCheck } from 'lucide-react';
 import { motion } from 'framer-motion';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import Avatar from '../common/Avatar.jsx';
-import Tooltip from '../common/Tooltip.jsx';
 
 function getYouTubeId(text) {
   const match = text?.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/i);
@@ -36,16 +35,41 @@ function YouTubeEmbed({ videoId }) {
   );
 }
 
-export default function MessageCard({ message, currentUser, onReply, onEdit, onDelete, onProfile }) {
-  const isOwn = (message.uid || message.authorId) === currentUser?.uid;
-  const isAdmin = currentUser?.role === 'admin';
-  const isPending = Boolean(message.isOptimistic || message.pending);
+export default function MessageCard({ message, onReply, onProfile }) {
+  const lastTapRef = useRef(0);
+  const lastReplyAtRef = useRef(0);
   const deleted = Boolean(message.deletedAt);
-  const canEdit = !isPending && isOwn && (!message.createdAt?.toMillis || Date.now() - message.createdAt.toMillis() < 15 * 60 * 1000);
   const videoId = getYouTubeId(message.text);
   const username = message.username || message.authorName || 'Member';
   const avatar = message.avatar || message.authorPhoto;
   const role = message.role || message.authorRole || 'user';
+
+  function isInteractive(target) {
+    return Boolean(target?.closest?.('button, a, input, textarea, select, [role="button"]'));
+  }
+
+  function triggerReply() {
+    const now = Date.now();
+    if (now - lastReplyAtRef.current < 400) return;
+    lastReplyAtRef.current = now;
+    onReply?.(message);
+  }
+
+  function handleDoubleClick(event) {
+    if (isInteractive(event.target)) return;
+    triggerReply();
+  }
+
+  function handleTouchEnd(event) {
+    if (isInteractive(event.target)) return;
+    const now = Date.now();
+    if (now - lastTapRef.current < 300) {
+      lastTapRef.current = 0;
+      triggerReply();
+      return;
+    }
+    lastTapRef.current = now;
+  }
 
   if (isSystemMessage(message)) {
     return <div className="px-2 py-2 text-xs text-[#8e8e8e]">{systemText(message)}</div>;
@@ -56,14 +80,16 @@ export default function MessageCard({ message, currentUser, onReply, onEdit, onD
       layout
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      className="group px-2 py-3 transition hover:bg-white/[0.025] sm:px-3"
+      onDoubleClick={handleDoubleClick}
+      onTouchEnd={handleTouchEnd}
+      className="group touch-manipulation px-2 py-3 transition hover:bg-white/[0.025] sm:px-3"
     >
       <div className="flex gap-2.5 sm:gap-3">
-        <button type="button" onClick={() => onProfile?.({ uid: message.uid || message.authorId, username, displayName: message.authorName || username, photoURL: avatar, role, status: message.status })} className="shrink-0 rounded-full" aria-label={`View ${username}'s profile`}><Avatar src={avatar} name={username} status={message.status} size="sm" /></button>
+        <button type="button" onClick={() => onProfile?.({ uid: message.uid || message.authorId, username, displayName: message.authorName || username, photoURL: avatar, role })} className="shrink-0 rounded-full" aria-label={`View ${username}'s profile`}><Avatar src={avatar} name={username} size="sm" /></button>
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-1.5">
             {role === 'admin' ? <Crown size={15} className="shrink-0 text-[#29b6f6]" /> : <ShieldCheck size={14} className="shrink-0 text-[#8e8e8e]" />}
-            <button type="button" onClick={() => onProfile?.({ uid: message.uid || message.authorId, username, displayName: message.authorName || username, photoURL: avatar, role, status: message.status })} className="truncate text-left text-sm font-bold text-[#f0f0f0] hover:text-[#29b6f6]">{username}</button>
+            <button type="button" onClick={() => onProfile?.({ uid: message.uid || message.authorId, username, displayName: message.authorName || username, photoURL: avatar, role })} className="truncate text-left text-sm font-bold text-[#f0f0f0] hover:text-[#29b6f6]">{username}</button>
             {message.pinned ? <Pin size={13} className="shrink-0 text-[#29b6f6]" /> : null}
             <time className="ml-auto shrink-0 text-[11px] text-[#8e8e8e]">{formatTime(message.createdAt)}</time>
           </div>
@@ -79,28 +105,28 @@ export default function MessageCard({ message, currentUser, onReply, onEdit, onD
           </p>
           {!deleted && videoId ? <YouTubeEmbed videoId={videoId} /> : null}
           {message.attachments?.length ? (
-            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            <div className="mt-3 flex flex-wrap gap-2">
               {message.attachments.map((attachment, index) => {
                 const file = typeof attachment === 'string' ? { url: attachment, name: 'Uploaded image', type: 'image/' } : attachment;
                 if (!file?.url) return null;
-                return file.type?.startsWith('image/') ? (
-                  <a key={`${file.url}-${index}`} href={file.url} target="_blank" rel="noreferrer" className="overflow-hidden rounded-lg border border-[#262626]"><img src={file.url} alt={file.name || 'Uploaded image'} loading="lazy" className="max-h-72 w-full object-cover" /></a>
-                ) : <a key={`${file.url}-${index}`} href={file.url} target="_blank" rel="noreferrer" className="rounded-lg border border-[#262626] bg-[#222222] px-3 py-2 text-sm text-[#29b6f6]">{file.name || 'Attachment'}</a>;
+                const isGif = file.type === 'image/gif' || /\.gif(?:$|[?#])/i.test(file.url);
+                if (file.type?.startsWith('image/') || isGif) {
+                  return (
+                    <a key={`${file.url}-${index}`} href={file.url} target="_blank" rel="noreferrer" className={isGif ? 'block w-fit overflow-hidden rounded-lg border border-[#262626]' : 'block overflow-hidden rounded-lg border border-[#262626]'}>
+                      <img
+                        src={file.url}
+                        alt={file.name || 'Uploaded image'}
+                        loading="lazy"
+                        className={isGif ? 'max-w-[200px] sm:max-w-[240px] max-h-[200px] w-auto h-auto object-contain rounded-lg' : 'max-h-72 w-full object-cover'}
+                      />
+                    </a>
+                  );
+                }
+                return <a key={`${file.url}-${index}`} href={file.url} target="_blank" rel="noreferrer" className="rounded-lg border border-[#262626] bg-[#222222] px-3 py-2 text-sm text-[#29b6f6]">{file.name || 'Attachment'}</a>;
               })}
             </div>
           ) : null}
-          {!deleted && message.seenBy?.length > 1 ? <div className="mt-1.5 text-[11px] text-[#8e8e8e]">Seen by {message.seenBy.length - 1}</div> : null}
         </div>
-        {!deleted && !isPending ? (
-          <div className="hidden shrink-0 items-start gap-0.5 opacity-0 transition group-hover:flex group-hover:opacity-100 focus-within:flex focus-within:opacity-100 sm:flex">
-            {[
-              [Reply, 'Reply', () => onReply(message)],
-              [Copy, 'Copy', () => navigator.clipboard.writeText(message.text)],
-              ...(canEdit ? [[Edit3, 'Edit', () => onEdit(message)]] : []),
-              ...(isOwn || isAdmin ? [[Trash2, 'Delete', () => onDelete(message)]] : []),
-            ].map(([Icon, label, action]) => <Tooltip key={label} label={label}><button type="button" onClick={action} className="grid h-7 w-7 place-items-center rounded-md text-[#8e8e8e] transition hover:bg-[#222222] hover:text-white"><Icon size={15} /></button></Tooltip>)}
-          </div>
-        ) : null}
       </div>
     </motion.article>
   );

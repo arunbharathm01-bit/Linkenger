@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { watchPrivateChats } from '../../services/chatService';
 import { useRealtimeSubscription } from '../../hooks/useCollection';
+import { presenceStatus } from '../../lib/presence';
 import Avatar from '../common/Avatar.jsx';
 
 function contactFor(chat, uid) {
@@ -31,7 +32,7 @@ export default function DirectMessagesPopover({ open, onClose, onOpenChat }) {
       <div className="max-h-80 overflow-y-auto py-1">
         {visibleChats.map((chat) => {
           const contact = contactFor(chat, user?.uid);
-          return <div key={chat.id} className="flex items-center gap-2 rounded-lg px-2 py-2 hover:bg-white/5"><button type="button" onClick={() => { onOpenChat({ chatId: chat.id, contact }); onClose(); }} className="flex min-w-0 flex-1 items-center gap-2 text-left"><Avatar src={contact.photoURL} name={contact.displayName || contact.username} size="sm" status={contact.status} /><span className="min-w-0"><span className="block truncate text-sm font-semibold text-[#ededed]">{contact.displayName || contact.username}</span><span className="block truncate text-xs text-[#8e8e8e]">{chat.lastMessage || 'Start a private conversation'}</span></span></button><button type="button" onClick={() => setDismissed((items) => [...items, chat.id])} className="grid h-7 w-7 place-items-center rounded-md text-[#8e8e8e] hover:bg-white/5 hover:text-white" aria-label={`Dismiss ${contact.displayName || contact.username}`}><X size={15} /></button></div>;
+          return <div key={chat.id} className="flex items-center gap-2 rounded-lg px-2 py-2 hover:bg-white/5"><button type="button" onClick={() => { onOpenChat({ chatId: chat.id, contact }); onClose(); }} className="flex min-w-0 flex-1 items-center gap-2 text-left"><Avatar src={contact.photoURL} name={contact.displayName || contact.username} size="sm" status={presenceStatus(contact)} /><span className="min-w-0"><span className="block truncate text-sm font-semibold text-[#ededed]">{contact.displayName || contact.username}</span><span className="block truncate text-xs text-[#8e8e8e]">{chat.lastMessage || 'Start a private conversation'}</span></span></button><button type="button" onClick={() => setDismissed((items) => [...items, chat.id])} className="grid h-7 w-7 place-items-center rounded-md text-[#8e8e8e] hover:bg-white/5 hover:text-white" aria-label={`Dismiss ${contact.displayName || contact.username}`}><X size={15} /></button></div>;
         })}
         {!visibleChats.length ? <p className="px-3 py-7 text-center text-sm text-[#8e8e8e]">No private conversations.</p> : null}
       </div>

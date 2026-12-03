@@ -5,17 +5,28 @@ function messageTime(message) {
 }
 
 function composeMessages(serverMessages, pendingMessages, failedClientMessageIds) {
-  const receivedClientMessageIds = new Set(
-    serverMessages
-      .filter((message) => !failedClientMessageIds.has(message.clientMessageId))
-      .map((message) => message.clientMessageId)
-      .filter(Boolean),
-  );
+  const seenIds = new Set();
+  const seenClientMessageIds = new Set();
+  const merged = [];
 
-  const merged = [
-    ...serverMessages.filter((message) => !failedClientMessageIds.has(message.clientMessageId)),
-    ...[...pendingMessages.values()].filter((message) => !receivedClientMessageIds.has(message.clientMessageId)),
-  ];
+  serverMessages.forEach((message) => {
+    if (failedClientMessageIds.has(message.clientMessageId)) return;
+    const id = message.id || message.clientMessageId;
+    if (!id || seenIds.has(id)) return;
+    if (message.clientMessageId && seenClientMessageIds.has(message.clientMessageId)) return;
+    seenIds.add(id);
+    if (message.clientMessageId) seenClientMessageIds.add(message.clientMessageId);
+    merged.push(message);
+  });
+
+  pendingMessages.forEach((message) => {
+    if (failedClientMessageIds.has(message.clientMessageId)) return;
+    if (message.id && seenIds.has(message.id)) return;
+    if (message.clientMessageId && seenClientMessageIds.has(message.clientMessageId)) return;
+    if (message.id) seenIds.add(message.id);
+    if (message.clientMessageId) seenClientMessageIds.add(message.clientMessageId);
+    merged.push(message);
+  });
 
   return merged.sort((left, right) => messageTime(left) - messageTime(right));
 }

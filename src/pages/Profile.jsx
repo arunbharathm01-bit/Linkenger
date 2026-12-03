@@ -4,6 +4,7 @@ import Avatar from '../components/common/Avatar.jsx';
 import Badge from '../components/common/Badge.jsx';
 import Button from '../components/common/Button.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
+import { presenceStatus } from '../lib/presence';
 import { watchPublicUser } from '../services/userService';
 
 export default function Profile() {
@@ -25,7 +26,7 @@ export default function Profile() {
       <div className="h-48 rounded-3xl bg-gradient-to-r from-brand-500/40 to-teal-400/20" style={profile?.coverURL ? { backgroundImage: `url(${profile.coverURL})`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined} />
       <div className="-mt-10 flex flex-wrap items-end justify-between gap-3 px-4">
         <div className="flex items-end gap-4">
-          <Avatar src={profile?.photoURL} name={profile?.displayName} size="lg" status={profile?.status} />
+          <Avatar src={profile?.photoURL} name={profile?.displayName} size="lg" status={presenceStatus(profile)} />
           <div className="pb-2">
             <h1 className="text-3xl font-black text-white">{profile?.displayName}</h1>
             <p className="text-slate-400">@{profile?.username} · {profile?.country || 'Earth'}</p>
@@ -36,7 +37,7 @@ export default function Profile() {
       <p className="mt-4 max-w-3xl text-slate-300">{profile?.bio}</p>
       <div className="mt-4 flex flex-wrap gap-2">
         <Badge>{profile?.role}</Badge>
-        <Badge tone="green">{profile?.status}</Badge>
+        <Badge tone={presenceStatus(profile) === 'online' ? 'green' : presenceStatus(profile) === 'offline' ? 'slate' : 'amber'}>{presenceStatus(profile)}</Badge>
         <Badge tone="slate">{profile?.friends?.length ?? '—'} friends</Badge>
         <Badge tone="slate">{profile?.rooms?.length ?? '—'} rooms</Badge>
       </div>

@@ -1,6 +1,7 @@
 import { onAuthStateChanged } from 'firebase/auth';
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { auth } from '../lib/firebase';
+import { PRESENCE_HEARTBEAT_MS, PRESENCE_IDLE_MS } from '../lib/presence';
 import { ensureUserDocument, setPresence, watchUser } from '../services/userService';
 import { ensureMainRoomMembership } from '../services/roomService';
 
@@ -57,19 +58,99 @@ export function AuthProvider({ children }) {
   }, []);
 
   useEffect(() => {
-    if (!firebaseUser?.uid) return undefined;
-    const onAway = () => setPresence(firebaseUser.uid, 'away');
-    const onOnline = () => setPresence(firebaseUser.uid, 'online');
-    const onLeave = () => setPresence(firebaseUser.uid, 'offline');
-    window.addEventListener('blur', onAway);
-    window.addEventListener('focus', onOnline);
-    window.addEventListener('beforeunload', onLeave);
-    return () => {
-      window.removeEventListener('blur', onAway);
-      window.removeEventListener('focus', onOnline);
-      window.removeEventListener('beforeunload', onLeave);
+    const uid = profile?.uid;
+    if (!uid || profile?.isBanned) return undefined;
+
+    let disposed = false;
+    let idle = false;
+    let focused = document.hasFocus();
+    let idleTimer;
+    let lastStatus = '';
+    let lastActivityAt = 0;
+
+    const writePresence = (status, force = false) => {
+      if (disposed || (!force && lastStatus === status)) return;
+      lastStatus = status;
+      setPresence(uid, status).catch((error) => {
+        if (error?.code !== 'unavailable') console.error('Unable to update presence.', error);
+      });
     };
-  }, [firebaseUser?.uid]);
+
+    const scheduleIdle = () => {
+      window.clearTimeout(idleTimer);
+      idleTimer = window.setTimeout(() => {
+        if (document.visibilityState !== 'visible') return;
+        idle = true;
+        writePresence('away');
+      }, PRESENCE_IDLE_MS);
+    };
+
+    const markActive = () => {
+      if (document.visibilityState === 'hidden') return;
+      focused = document.hasFocus();
+      idle = false;
+      writePresence(focused ? 'online' : 'away');
+      scheduleIdle();
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        window.clearTimeout(idleTimer);
+        writePresence('away');
+        return;
+      }
+      markActive();
+    };
+
+    const handleBlur = () => {
+      focused = false;
+      window.clearTimeout(idleTimer);
+      writePresence('away');
+    };
+
+    const handlePageHide = () => {
+      window.clearTimeout(idleTimer);
+      writePresence('offline');
+    };
+
+    const handleActivity = () => {
+      const now = Date.now();
+      if (now - lastActivityAt < 15000) return;
+      lastActivityAt = now;
+      markActive();
+    };
+
+    // The heartbeat refreshes lastSeen so other clients can detect a closed
+    // tab even when the unload write never reaches Firestore.
+    const heartbeat = window.setInterval(() => {
+      if (document.visibilityState === 'hidden') return;
+      writePresence(idle || !focused ? 'away' : 'online', true);
+    }, PRESENCE_HEARTBEAT_MS);
+
+    if (document.visibilityState === 'hidden') writePresence('away');
+    else writePresence(focused ? 'online' : 'away');
+    scheduleIdle();
+
+    const activityEvents = ['mousemove', 'mousedown', 'keydown', 'touchstart', 'scroll'];
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('blur', handleBlur);
+    window.addEventListener('focus', markActive);
+    window.addEventListener('pagehide', handlePageHide);
+    window.addEventListener('beforeunload', handlePageHide);
+    activityEvents.forEach((eventName) => window.addEventListener(eventName, handleActivity, { passive: true }));
+
+    return () => {
+      disposed = true;
+      window.clearInterval(heartbeat);
+      window.clearTimeout(idleTimer);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('blur', handleBlur);
+      window.removeEventListener('focus', markActive);
+      window.removeEventListener('pagehide', handlePageHide);
+      window.removeEventListener('beforeunload', handlePageHide);
+      activityEvents.forEach((eventName) => window.removeEventListener(eventName, handleActivity));
+    };
+  }, [profile?.uid, profile?.isBanned]);
 
   const value = useMemo(
     () => ({

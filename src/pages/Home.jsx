@@ -3,6 +3,7 @@ import { Bell, MessageCircle, Shield, Users } from 'lucide-react';
 import Button from '../components/common/Button.jsx';
 import StatCard from '../components/common/StatCard.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
+import { isUserOnline } from '../lib/presence';
 import { useOnlineUsers } from '../hooks/useOnlineUsers';
 
 export default function Home() {
@@ -19,7 +20,7 @@ export default function Home() {
         </div>
       </section>
       <div className="grid gap-4 md:grid-cols-4">
-        <StatCard label="Online users" value={online.length} icon={Users} />
+        <StatCard label="Online users" value={online.filter((item) => isUserOnline(item)).length} icon={Users} />
         <StatCard label="Friends" value={user?.friends?.length || 0} icon={Users} />
         <StatCard label="Notifications" value="Live" icon={Bell} />
         <StatCard label="Role" value={user?.role || 'user'} icon={Shield} />

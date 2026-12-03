@@ -33,6 +33,10 @@ export function createClientMessageId() {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 }
 
+function uniqueById(items) {
+  return [...new Map(items.map((item) => [item.id || item.uid, item])).values()];
+}
+
 function messageData({ author, text, attachments, replyTo, clientMessageId, roomId, pinned = false }) {
   const username = author.username || author.displayName || '';
   const avatar = author.photoURL || '';
@@ -131,7 +135,7 @@ export function watchRoomMessages(roomId, callback, count = 100, onError = conso
     q,
     (snapshot) => {
       const cutoff = Date.now() - 10 * 60 * 60 * 1000;
-      callback(snapshot.docs
+      const messages = uniqueById(snapshot.docs
         .map((item) => ({
           id: item.id,
           ...item.data({ serverTimestamps: 'estimate' }),
@@ -141,23 +145,40 @@ export function watchRoomMessages(roomId, callback, count = 100, onError = conso
           const createdAt = message.createdAt?.toMillis?.() || Date.now();
           const expiresAt = message.expiresAt?.toMillis?.();
           return createdAt >= cutoff && (!expiresAt || expiresAt > Date.now());
-        })
-        .reverse());
+        }));
+      callback(messages.reverse());
     },
     onError,
   );
 }
 
+const messageWrites = new Map();
+
 export async function sendMessage({ roomId, author, text, attachments = [], replyTo = null, clientMessageId = createClientMessageId() }) {
   validateOutgoingMessage({ roomId, author, text, attachments });
-  try {
-    const messageRef = doc(collection(db, 'rooms', roomId, 'messages'));
-    await setDoc(messageRef, messageData({ roomId, author, text, attachments, replyTo, clientMessageId }));
-    return messageRef;
-  } catch (error) {
-    console.error('Unable to send room message.', { roomId, code: error?.code, error });
-    throw new Error(messageWriteError(error));
-  }
+  if (messageWrites.has(clientMessageId)) return messageWrites.get(clientMessageId);
+
+  const write = (async () => {
+    try {
+      // The client message id doubles as the document id, making retries and
+      // double-submits idempotent instead of creating a second message.
+      const messageRef = doc(db, 'rooms', roomId, 'messages', clientMessageId);
+      await setDoc(
+        messageRef,
+        messageData({ roomId, author, text, attachments, replyTo, clientMessageId }),
+        { merge: true },
+      );
+      return messageRef;
+    } catch (error) {
+      console.error('Unable to send room message.', { roomId, code: error?.code, error });
+      throw new Error(messageWriteError(error));
+    } finally {
+      messageWrites.delete(clientMessageId);
+    }
+  })();
+
+  messageWrites.set(clientMessageId, write);
+  return write;
 }
 
 export async function editMessage(roomId, messageId, text) {
@@ -203,7 +224,7 @@ export function watchPrivateChats(uid, callback, onError = console.error) {
   if (!uid) return () => {};
   const q = query(collection(db, 'dms'), where('members', 'array-contains', uid), orderBy('updatedAt', 'desc'), limit(40));
   return onSnapshot(q, (snapshot) => {
-    callback(snapshot.docs.map((item) => ({ id: item.id, ...item.data() })));
+    callback(uniqueById(snapshot.docs.map((item) => ({ id: item.id, ...item.data() }))));
   }, onError);
 }
 
@@ -213,65 +234,85 @@ export function watchPrivateMessages(chatId, callback, count = 60, onError = con
   return onSnapshot(
     q,
     (snapshot) => {
-      callback(snapshot.docs.map((item) => ({
+      callback(uniqueById(snapshot.docs.map((item) => ({
         id: item.id,
         ...item.data({ serverTimestamps: 'estimate' }),
         pending: item.metadata.hasPendingWrites,
-      })).reverse());
+      }))).reverse());
     },
     onError,
   );
 }
 
-export async function findOrCreatePrivateChat(currentUser, otherUser) {
-  if (!currentUser?.uid || !otherUser?.uid) throw new Error('Choose a user to message.');
+const privateChatRequests = new Map();
+
+export function findOrCreatePrivateChat(currentUser, otherUser) {
+  if (!currentUser?.uid || !otherUser?.uid) return Promise.reject(new Error('Choose a user to message.'));
   const members = [currentUser.uid, otherUser.uid].sort();
-  const chatRef = doc(db, 'dms', members.join('_'));
-  const direct = await getDoc(chatRef);
-  if (!direct.exists()) {
-    // Initialise the deterministic dms/{sortedUid1_uid2} document before a
-    // listener attaches.  This prevents the transient empty/blank DM screen.
-    await setDoc(chatRef, {
-        members,
-        memberProfiles: {
-          [currentUser.uid]: {
-            uid: currentUser.uid,
-            displayName: currentUser.displayName,
-            username: currentUser.username,
-            photoURL: currentUser.photoURL || '',
+  const chatId = members.join('_');
+  if (privateChatRequests.has(chatId)) return privateChatRequests.get(chatId);
+
+  const request = (async () => {
+    const chatRef = doc(db, 'dms', chatId);
+    const direct = await getDoc(chatRef);
+    if (!direct.exists()) {
+      // Initialise the deterministic dms/{sortedUid1_uid2} document before a
+      // listener attaches.  This prevents the transient empty/blank DM screen.
+      await setDoc(chatRef, {
+          members,
+          memberProfiles: {
+            [currentUser.uid]: {
+              uid: currentUser.uid,
+              displayName: currentUser.displayName,
+              username: currentUser.username,
+              photoURL: currentUser.photoURL || '',
+            },
+            [otherUser.uid]: {
+              uid: otherUser.uid,
+              displayName: otherUser.displayName,
+              username: otherUser.username,
+              photoURL: otherUser.photoURL || '',
+            },
           },
-          [otherUser.uid]: {
-            uid: otherUser.uid,
-            displayName: otherUser.displayName,
-            username: otherUser.username,
-            photoURL: otherUser.photoURL || '',
-          },
-        },
-        lastMessage: '',
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      }, { merge: true });
-  }
-  return chatRef.id;
+          lastMessage: '',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        }, { merge: true });
+    }
+    return chatRef.id;
+  })().finally(() => privateChatRequests.delete(chatId));
+
+  privateChatRequests.set(chatId, request);
+  return request;
 }
 
 export async function sendPrivateMessage({ chatId, author, text, attachments = [], replyTo = null, clientMessageId = createClientMessageId() }) {
   validateOutgoingMessage({ author, text, attachments });
   if (!chatId) throw new Error('Choose a conversation before sending a message.');
-  try {
-    const batch = writeBatch(db);
-    const messageRef = doc(collection(db, 'dms', chatId, 'messages'));
-    batch.set(messageRef, messageData({ author, text, attachments, replyTo, clientMessageId }));
-    batch.update(doc(db, 'dms', chatId), {
-      lastMessage: text.trim() || `${attachments.length} attachment`,
-      updatedAt: serverTimestamp(),
-    });
-    await batch.commit();
-    return messageRef;
-  } catch (error) {
-    console.error('Unable to send private message.', { chatId, code: error?.code, error });
-    throw new Error(messageWriteError(error));
-  }
+  if (messageWrites.has(clientMessageId)) return messageWrites.get(clientMessageId);
+
+  const write = (async () => {
+    try {
+      const batch = writeBatch(db);
+      // Deterministic message ids keep retries and rapid double-taps idempotent.
+      const messageRef = doc(db, 'dms', chatId, 'messages', clientMessageId);
+      batch.set(messageRef, messageData({ author, text, attachments, replyTo, clientMessageId }), { merge: true });
+      batch.update(doc(db, 'dms', chatId), {
+        lastMessage: text.trim() || `${attachments.length} attachment`,
+        updatedAt: serverTimestamp(),
+      });
+      await batch.commit();
+      return messageRef;
+    } catch (error) {
+      console.error('Unable to send private message.', { chatId, code: error?.code, error });
+      throw new Error(messageWriteError(error));
+    } finally {
+      messageWrites.delete(clientMessageId);
+    }
+  })();
+
+  messageWrites.set(clientMessageId, write);
+  return write;
 }
 
 export async function editPrivateMessage(chatId, messageId, text) {

@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlignJustify, ArrowDown } from 'lucide-react';
 import { useNavigate, useOutletContext, useParams } from 'react-router-dom';
-import { notify } from '../components/common/Toast';
 import ChatInput from '../components/chat/ChatInput.jsx';
 import MessageCard from '../components/chat/MessageCard.jsx';
 import OnlineUsers from '../components/chat/OnlineUsers.jsx';
@@ -9,7 +8,7 @@ import ProfileModal from '../components/chat/ProfileModal.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { useOnlineUsers } from '../hooks/useOnlineUsers';
 import { useOptimisticMessages } from '../hooks/useOptimisticMessages';
-import { createOptimisticMessage, deleteMessage, editMessage, markSeen, messageWriteError, sendMessage, setTyping, watchRoomMessages } from '../services/chatService';
+import { createOptimisticMessage, markSeen, messageWriteError, sendMessage, setTyping, watchRoomMessages } from '../services/chatService';
 import { MAIN_ROOM_ID, watchRoom } from '../services/roomService';
 import { watchIgnoredUsers } from '../services/userService';
 
@@ -20,12 +19,12 @@ export default function PublicChat() {
   const { user } = useAuth();
   const [room, setRoom] = useState(null);
   const [replyTo, setReplyTo] = useState(null);
-  const [editing, setEditing] = useState(null);
   const [profileUser, setProfileUser] = useState(null);
   const [ignoredUserIds, setIgnoredUserIds] = useState([]);
   const [onlineOpen, setOnlineOpen] = useState(false);
   const [messageError, setMessageError] = useState('');
   const bottomRef = useRef(null);
+  const markedSeenRef = useRef(new Set());
   const { data: onlineUsers } = useOnlineUsers();
   const subscribeToMessages = useCallback((callback) => watchRoomMessages(roomId, callback, 100, (error) => {
     console.error('Unable to load room messages.', error);
@@ -48,10 +47,21 @@ export default function PublicChat() {
   }, [messages.length]);
 
   useEffect(() => {
+    markedSeenRef.current.clear();
+  }, [roomId]);
+
+  useEffect(() => {
     if (!user?.uid) return;
     messages
       .filter((message) => !message.isOptimistic && (message.uid || message.authorId) !== user.uid && !message.seenBy?.includes(user.uid))
-      .forEach((message) => markSeen(roomId, message.id, user.uid).catch((error) => console.error('Unable to mark message as seen.', error)));
+      .forEach((message) => {
+        if (markedSeenRef.current.has(message.id)) return;
+        markedSeenRef.current.add(message.id);
+        markSeen(roomId, message.id, user.uid).catch((error) => {
+          markedSeenRef.current.delete(message.id);
+          console.error('Unable to mark message as seen.', error);
+        });
+      });
   }, [messages, roomId, user?.uid]);
 
   const filtered = useMemo(() => {
@@ -81,16 +91,6 @@ export default function PublicChat() {
     }
   }
 
-  async function handleDelete(message) {
-    try {
-      await deleteMessage(roomId, message.id);
-      notify.success('Message deleted.');
-    } catch (error) {
-      console.error('Unable to delete message.', error);
-      notify.error(error.message || 'Unable to delete message.');
-    }
-  }
-
   return (
     <div className="relative flex h-[calc(100dvh-52px)] min-h-[540px] overflow-hidden bg-[#141414]">
       <section className="flex min-w-0 flex-1 flex-col">
@@ -111,7 +111,7 @@ export default function PublicChat() {
           {filtered.map((message, index) => {
             const currentDate = message.createdAt?.toDate?.().toDateString();
             const previousDate = filtered[index - 1]?.createdAt?.toDate?.().toDateString();
-            return <div key={message.id}>{currentDate && currentDate !== previousDate ? <div className="my-3 text-center text-[11px] text-[#8e8e8e]">{currentDate}</div> : null}<MessageCard message={message} currentUser={user} onReply={setReplyTo} onEdit={setEditing} onDelete={handleDelete} onProfile={setProfileUser} /></div>;
+            return <div key={message.id}>{currentDate && currentDate !== previousDate ? <div className="my-3 text-center text-[11px] text-[#8e8e8e]">{currentDate}</div> : null}<MessageCard message={message} onReply={setReplyTo} onProfile={setProfileUser} /></div>;
           })}
           {typingUsers.length ? <div className="px-4 py-2 text-xs text-[#8e8e8e]">{typingUsers.map((item) => item.username).join(', ')} typing...</div> : null}
           <div ref={bottomRef} />
@@ -123,10 +123,8 @@ export default function PublicChat() {
             user={user}
             disabled={Boolean(user?.isMuted) || !user?.uid || !room?.members?.includes(user?.uid)}
             replyTo={replyTo}
-            editing={editing}
-            onCancelReply={() => { setReplyTo(null); setEditing(null); }}
+            onCancelReply={() => setReplyTo(null)}
             onSend={handleSend}
-            onEdit={async (id, text) => { await editMessage(roomId, id, text); setEditing(null); }}
             onTyping={(typing) => setTyping(roomId, user?.uid, user, typing).catch((error) => console.error('Unable to update typing state.', error))}
           />
         </div>

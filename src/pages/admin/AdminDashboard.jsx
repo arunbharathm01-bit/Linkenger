@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import Button from '../../components/common/Button.jsx';
 import StatCard from '../../components/common/StatCard.jsx';
 import { useOnlineUsers } from '../../hooks/useOnlineUsers';
+import { isUserOnline } from '../../lib/presence';
 import { useRealtimeSubscription } from '../../hooks/useCollection';
 import { watchRooms } from '../../services/roomService';
 import { watchUsers } from '../../services/userService';
@@ -20,7 +21,7 @@ export default function AdminDashboard() {
       </div>
       <div className="grid gap-4 md:grid-cols-4">
         <StatCard label="Total Users" value={users.length} icon={Users} />
-        <StatCard label="Online Users" value={online.length} icon={Radio} />
+        <StatCard label="Online Users" value={online.filter((item) => isUserOnline(item)).length} icon={Radio} />
         <StatCard label="Messages Today" value="Live" icon={MessageSquare} />
         <StatCard label="Rooms" value={rooms.length} icon={AlertTriangle} />
       </div>

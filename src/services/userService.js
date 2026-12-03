@@ -96,31 +96,37 @@ export async function ensureUserDocument(user, overrides = {}) {
   return nextProfile;
 }
 
+function uniqueById(items) {
+  return [...new Map(items.map((item) => [item.id || item.uid, item])).values()];
+}
+
 export function watchUser(uid, callback) {
   if (!uid) return () => {};
   return onSnapshot(doc(db, 'users', uid), (snapshot) => {
-    callback(snapshot.exists() ? { id: snapshot.id, ...snapshot.data() } : null);
+    callback(snapshot.exists() ? { id: snapshot.id, ...snapshot.data({ serverTimestamps: 'estimate' }) } : null);
   });
 }
 
 export function watchUsers(callback, queryLimit = 80) {
   const q = query(collection(db, 'users'), orderBy('lastSeen', 'desc'), limit(queryLimit));
   return onSnapshot(q, (snapshot) => {
-    callback(snapshot.docs.map((item) => ({ id: item.id, ...item.data() })));
+    callback(uniqueById(snapshot.docs.map((item) => ({ id: item.id, ...item.data({ serverTimestamps: 'estimate' }) }))));
   });
 }
 
 export function watchPublicUser(uid, callback) {
   if (!uid) return () => {};
   return onSnapshot(doc(db, 'publicUsers', uid), (snapshot) => {
-    callback(snapshot.exists() ? { id: snapshot.id, ...snapshot.data() } : null);
+    callback(snapshot.exists() ? { id: snapshot.id, ...snapshot.data({ serverTimestamps: 'estimate' }) } : null);
   });
 }
 
 export function watchOnlineUsers(callback) {
-  const q = query(collection(db, 'publicUsers'), where('status', 'in', ['online', 'away', 'busy']));
+  // The users drawer needs the complete directory so offline members can be
+  // listed below the online groups. Online state is derived with isUserOnline.
+  const q = query(collection(db, 'publicUsers'), limit(200));
   return onSnapshot(q, (snapshot) => {
-    callback(snapshot.docs.map((item) => ({ id: item.id, ...item.data() })));
+    callback(uniqueById(snapshot.docs.map((item) => ({ id: item.id, ...item.data({ serverTimestamps: 'estimate' }) }))));
   });
 }
 

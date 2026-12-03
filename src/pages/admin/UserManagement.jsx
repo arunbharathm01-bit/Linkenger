@@ -5,6 +5,7 @@ import Badge from '../../components/common/Badge.jsx';
 import Button from '../../components/common/Button.jsx';
 import { notify } from '../../components/common/Toast';
 import { useRealtimeSubscription } from '../../hooks/useCollection';
+import { presenceStatus } from '../../lib/presence';
 import { adminUpdateUser, watchUsers } from '../../services/userService';
 
 export default function UserManagement() {
@@ -28,12 +29,12 @@ export default function UserManagement() {
           <tbody className="divide-y divide-line">
             {users.map((user) => (
               <tr key={user.uid} className="text-slate-300">
-                <td className="p-4"><Avatar src={user.photoURL} name={user.displayName} status={user.status} /></td>
+                <td className="p-4"><Avatar src={user.photoURL} name={user.displayName} status={presenceStatus(user)} /></td>
                 <td><input className="field max-w-40" defaultValue={user.username} onBlur={(event) => event.target.value !== user.username && patchUser(user.uid, { username: event.target.value }, 'Username updated.')} /></td>
                 <td className="max-w-56 truncate">{user.email}</td>
                 <td><input className="field max-w-56" defaultValue={user.bio} onBlur={(event) => event.target.value !== user.bio && patchUser(user.uid, { bio: event.target.value }, 'Bio updated.')} /></td>
                 <td><Badge tone={user.role === 'admin' ? 'red' : user.role === 'moderator' ? 'amber' : 'blue'}>{user.role}</Badge></td>
-                <td>{user.status}</td>
+                <td>{presenceStatus(user)}</td>
                 <td>{user.createdAt?.toDate ? user.createdAt.toDate().toLocaleDateString() : 'new'}</td>
                 <td>
                   <div className="flex flex-wrap gap-1">
