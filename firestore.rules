@@ -102,7 +102,7 @@ service cloud.firestore {
           'bio', 'role', 'status', 'isMuted', 'isBanned', 'createdAt',
           'lastSeen', 'country', 'friends', 'blocked', 'rooms', 'theme',
           'notificationsEnabled', 'updatedAt', 'lastFriendRequestId',
-          'lastFriendUid'
+          'lastFriendUid', 'xp', 'xpByDay', 'diamonds', 'gold', 'progressUpdatedAt'
         ])
         && request.resource.data.uid == uid
         && request.resource.data.username is string
@@ -128,6 +128,17 @@ service cloud.firestore {
         && isValidUserList(request.resource.data.rooms, 500)
         && request.resource.data.theme in ['dark', 'light', 'midnight', 'ocean']
         && request.resource.data.notificationsEnabled is bool
+        && (!('xp' in request.resource.data)
+          || (request.resource.data.xp is int && request.resource.data.xp >= 0))
+        && (!('diamonds' in request.resource.data)
+          || (request.resource.data.diamonds is int && request.resource.data.diamonds >= 0))
+        && (!('gold' in request.resource.data)
+          || (request.resource.data.gold is int && request.resource.data.gold >= 0))
+        && (!('xpByDay' in request.resource.data)
+          || (request.resource.data.xpByDay is map
+            && request.resource.data.xpByDay.size() <= 60))
+        && (!('progressUpdatedAt' in request.resource.data)
+          || request.resource.data.progressUpdatedAt is timestamp)
         && (!('updatedAt' in request.resource.data)
           || request.resource.data.updatedAt is timestamp)
         && (!('lastFriendRequestId' in request.resource.data)
@@ -144,7 +155,8 @@ service cloud.firestore {
         ])
         && request.resource.data.keys().hasOnly([
           'uid', 'username', 'displayName', 'photoURL', 'coverURL', 'bio',
-          'role', 'status', 'country', 'createdAt', 'lastSeen', 'updatedAt'
+          'role', 'status', 'country', 'createdAt', 'lastSeen', 'updatedAt',
+          'level'
         ])
         && request.resource.data.uid == uid
         && request.resource.data.username is string
@@ -162,6 +174,8 @@ service cloud.firestore {
         && request.resource.data.country.size() <= 60
         && request.resource.data.createdAt is timestamp
         && request.resource.data.lastSeen is timestamp
+        && (!('level' in request.resource.data)
+          || (request.resource.data.level is int && request.resource.data.level >= 0))
         && (!('updatedAt' in request.resource.data)
           || request.resource.data.updatedAt is timestamp);
     }
@@ -214,6 +228,16 @@ service cloud.firestore {
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['rooms'])
           || isSingleListAddOrRemove(request.resource.data.rooms, resource.data.rooms, 500))
         && publicProfileIsSynchronized(uid);
+    }
+
+    function isSelfProgressUpdate(uid) {
+      return isSelf(uid)
+        && isValidUser(uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'xp', 'xpByDay', 'diamonds', 'gold', 'progressUpdatedAt'
+        ])
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['progressUpdatedAt'])
+          || request.resource.data.progressUpdatedAt == request.time);
     }
 
     function isOwnFriendListUpdate(uid) {
@@ -294,6 +318,23 @@ service cloud.firestore {
           || (members[1] == request.auth.uid
             && members[0] in userDoc(request.auth.uid).data.friends
             && request.auth.uid in userDoc(members[0]).data.friends
+            && !isBlockedPair(request.auth.uid, members[0])
+            && !isIgnoredPair(request.auth.uid, members[0]))
+        );
+    }
+
+    // Direct messages only require an authenticated, unblocked, unignored pair.
+    // Friendship is not a prerequisite for messaging in this app.
+    function isMessageablePair(members) {
+      return members is list
+        && members.size() == 2
+        && members.toSet().size() == 2
+        && request.auth.uid in members
+        && (
+          (members[0] == request.auth.uid
+            && !isBlockedPair(request.auth.uid, members[1])
+            && !isIgnoredPair(request.auth.uid, members[1]))
+          || (members[1] == request.auth.uid
             && !isBlockedPair(request.auth.uid, members[0])
             && !isIgnoredPair(request.auth.uid, members[0]))
         );
@@ -601,7 +642,7 @@ service cloud.firestore {
     }
 
     function canSendPrivateChat(chat) {
-      return isPrivateChatMember(chat) && isUnblockedFriendPair(chat.data.members);
+      return isPrivateChatMember(chat) && isMessageablePair(chat.data.members);
     }
 
     function isPrivateChatActivityUpdate() {
@@ -684,6 +725,7 @@ service cloud.firestore {
           || isFriendRemovalFor(uid)
           || isOwnFriendListUpdate(uid)
           || isSafeSelfProfileUpdate(uid)
+          || isSelfProgressUpdate(uid)
           || canClaimTrustedAdminRole(uid)
           || (isAdmin() && isValidUser(uid) && publicProfileIsSynchronized(uid)));
       allow delete: if isAdmin();
@@ -721,7 +763,7 @@ service cloud.firestore {
         && ((isSelf(uid)
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
               'username', 'displayName', 'photoURL', 'coverURL', 'bio', 'status',
-              'country', 'lastSeen', 'updatedAt'
+              'country', 'lastSeen', 'updatedAt', 'level'
             ])
             && request.resource.data.uid == resource.data.uid
             && request.resource.data.role == resource.data.role)
@@ -818,7 +860,7 @@ service cloud.firestore {
       allow create: if notMutedOrBanned()
         && isValidPrivateChat()
         && privateChatProfilesMatchDirectory()
-        && isUnblockedFriendPair(request.resource.data.members)
+        && isMessageablePair(request.resource.data.members)
         && chatId == request.resource.data.members[0] + '_' + request.resource.data.members[1];
       allow update: if (isAdmin() && isValidPrivateChat())
         || (canSendPrivateChat(resource) && isPrivateChatActivityUpdate());
@@ -870,7 +912,7 @@ service cloud.firestore {
       allow create: if notMutedOrBanned()
         && isValidPrivateChat()
         && privateChatProfilesMatchDirectory()
-        && isUnblockedFriendPair(request.resource.data.members)
+        && isMessageablePair(request.resource.data.members)
         && chatId == request.resource.data.members[0] + '_' + request.resource.data.members[1];
       allow update: if (isAdmin() && isValidPrivateChat())
         || (canSendPrivateChat(resource) && isPrivateChatActivityUpdate());
@@ -957,6 +999,18 @@ service cloud.firestore {
         && (request.auth.uid == resource.data.to || request.auth.uid == resource.data.from);
     }
 
+    match /profileLikes/{targetUid}/users/{likerUid} {
+      allow read: if signedIn();
+      allow create: if isSelf(likerUid)
+        && likerUid != targetUid
+        && exists(/databases/$(database)/documents/publicUsers/$(targetUid))
+        && request.resource.data.keys().hasOnly(['uid', 'createdAt'])
+        && request.resource.data.uid == likerUid
+        && request.resource.data.createdAt == request.time;
+      allow delete: if isSelf(likerUid);
+      allow update: if isSelf(likerUid) && request.resource.data.uid == likerUid;
+    }
+
     match /reports/{reportId} {
       allow create: if signedIn()
         && isValidReport()
@@ -1005,6 +1059,19 @@ service cloud.firestore {
           && request.resource.data.createdAt == request.time;
         allow delete: if isModerator() || request.auth.uid == resource.data.authorId;
         allow update: if false;
+      }
+
+      match /reactions/{reactionUid} {
+        allow read: if signedIn();
+        allow create, update: if signedIn()
+          && reactionUid == request.auth.uid
+          && request.resource.data.keys().hasOnly(['uid', 'username', 'emoji', 'createdAt'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.username is string
+          && request.resource.data.username.size() <= 50
+          && request.resource.data.emoji in ['👍', '👎', '🩷', '😆']
+          && request.resource.data.createdAt == request.time;
+        allow delete: if isSelf(reactionUid);
       }
     }
   }

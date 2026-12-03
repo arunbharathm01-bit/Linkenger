@@ -8,7 +8,7 @@ import { notify } from '../common/Toast';
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 
-export default function ChatInput({ roomId, user, disabled, replyTo, editing, onCancelReply, onSend, onEdit, onTyping }) {
+export default function ChatInput({ roomId, user, disabled, active = true, disabledPlaceholder, replyTo, editing, onCancelReply, onSend, onEdit, onTyping }) {
   const [text, setText] = useState('');
   const [files, setFiles] = useState([]);
   const [emojiOpen, setEmojiOpen] = useState(false);
@@ -18,6 +18,7 @@ export default function ChatInput({ roomId, user, disabled, replyTo, editing, on
   const [uploadError, setUploadError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const fileRef = useRef(null);
+  const inputRef = useRef(null);
   const sendingRef = useRef(false);
   const typingRef = useRef(false);
   const lastMessageRef = useRef({ key: '', sentAt: 0 });
@@ -58,6 +59,12 @@ export default function ChatInput({ roomId, user, disabled, replyTo, editing, on
     // Changing rooms must not carry an unsent message or typing state into the next chat.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [roomId]);
+
+  useEffect(() => {
+    if (!active || disabled) return;
+    const id = window.setTimeout(() => inputRef.current?.focus(), 30);
+    return () => window.clearTimeout(id);
+  }, [active, disabled, roomId]);
 
   function addImages(nextFiles) {
     const selected = Array.from(nextFiles || []);
@@ -186,10 +193,11 @@ export default function ChatInput({ roomId, user, disabled, replyTo, editing, on
         <button type="button" className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-[#29b6f6] transition hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-50" disabled={disabled || isSubmitting || Boolean(editing)} onClick={() => setToolsOpen((item) => !item)} aria-label="Add an attachment"><Plus size={21} /></button>
         <button type="button" className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-[#29b6f6] transition hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-50" disabled={disabled || isSubmitting} onClick={() => setEmojiOpen((item) => !item)} aria-label="Emoji picker"><Smile size={20} /></button>
         <input
+          ref={inputRef}
           className="h-10 min-w-0 flex-1 rounded-full border border-[#262626] bg-[#222222] px-4 text-sm text-slate-100 outline-none placeholder:text-[#8e8e8e] focus:border-[#29b6f6]"
           value={text}
           onChange={(event) => setText(event.target.value)}
-          placeholder={disabled ? 'Muted users cannot send messages' : 'Type here...'}
+          placeholder={disabled ? (disabledPlaceholder || 'Muted users cannot send messages') : 'Type here...'}
           disabled={disabled || isSubmitting}
         />
         <button type="button" className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-[#8e8e8e] transition hover:bg-white/5 hover:text-[#29b6f6] disabled:cursor-not-allowed disabled:opacity-50" disabled={disabled || isSubmitting} onClick={() => notify.info('Voice messages need a media-processing backend.')} aria-label="Voice"><Mic size={19} /></button>

@@ -1,8 +1,9 @@
 import { onAuthStateChanged } from 'firebase/auth';
-import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { auth } from '../lib/firebase';
-import { PRESENCE_HEARTBEAT_MS, PRESENCE_IDLE_MS } from '../lib/presence';
+import { isUserOnline, PRESENCE_HEARTBEAT_MS, PRESENCE_IDLE_MS } from '../lib/presence';
 import { ensureUserDocument, setPresence, watchUser } from '../services/userService';
+import { grantActiveMinuteReward } from '../services/progressService';
 import { ensureMainRoomMembership } from '../services/roomService';
 
 const AuthContext = createContext(null);
@@ -11,6 +12,11 @@ export function AuthProvider({ children }) {
   const [firebaseUser, setFirebaseUser] = useState(null);
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
+  const profileRef = useRef(profile);
+
+  useEffect(() => {
+    profileRef.current = profile;
+  }, [profile]);
 
   useEffect(() => {
     let unwatchProfile = () => {};
@@ -150,6 +156,22 @@ export function AuthProvider({ children }) {
       window.removeEventListener('beforeunload', handlePageHide);
       activityEvents.forEach((eventName) => window.removeEventListener(eventName, handleActivity));
     };
+  }, [profile?.uid, profile?.isBanned]);
+
+  // Silent active-minute wallet rewards. Nothing is granted while the tab is
+  // hidden, unfocused, or the stored presence is offline/stale.
+  useEffect(() => {
+    const uid = profile?.uid;
+    if (!uid || profile?.isBanned) return undefined;
+    const id = window.setInterval(() => {
+      if (document.visibilityState !== 'visible' || !document.hasFocus()) return;
+      const current = profileRef.current;
+      if (!isUserOnline(current) || current?.status !== 'online') return;
+      grantActiveMinuteReward(uid).catch((error) => {
+        if (error?.code !== 'unavailable') console.error('Unable to grant active-minute wallet rewards.', error);
+      });
+    }, 60 * 1000);
+    return () => window.clearInterval(id);
   }, [profile?.uid, profile?.isBanned]);
 
   const value = useMemo(

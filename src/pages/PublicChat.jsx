@@ -3,6 +3,7 @@ import { AlignJustify, ArrowDown } from 'lucide-react';
 import { useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import ChatInput from '../components/chat/ChatInput.jsx';
 import MessageCard from '../components/chat/MessageCard.jsx';
+import MusicPlayer from '../components/chat/MusicPlayer.jsx';
 import OnlineUsers from '../components/chat/OnlineUsers.jsx';
 import ProfileModal from '../components/chat/ProfileModal.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
@@ -15,7 +16,7 @@ import { watchIgnoredUsers } from '../services/userService';
 export default function PublicChat() {
   const { roomId } = useParams();
   const navigate = useNavigate();
-  const { openDirectMessage } = useOutletContext();
+  const { openDirectMessage, dmActive } = useOutletContext();
   const { user } = useAuth();
   const [room, setRoom] = useState(null);
   const [replyTo, setReplyTo] = useState(null);
@@ -121,15 +122,20 @@ export default function PublicChat() {
           <ChatInput
             roomId={roomId}
             user={user}
-            disabled={Boolean(user?.isMuted) || !user?.uid || !room?.members?.includes(user?.uid)}
+            active={!dmActive}
+            disabledPlaceholder={dmActive ? 'Private chat is open — close or minimize it to chat here' : undefined}
+            disabled={Boolean(user?.isMuted) || !user?.uid || !room?.members?.includes(user?.uid) || dmActive}
             replyTo={replyTo}
             onCancelReply={() => setReplyTo(null)}
             onSend={handleSend}
             onTyping={(typing) => setTyping(roomId, user?.uid, user, typing).catch((error) => console.error('Unable to update typing state.', error))}
           />
+          <div className="flex shrink-0 items-center justify-between gap-2 border-t border-[#262626] bg-[#181818] px-3 py-1.5">
+            <MusicPlayer />
+            <button type="button" onClick={() => setOnlineOpen(true)} className="inline-flex items-center gap-2 rounded-lg border border-[#262626] bg-[#222222] px-2.5 py-1.5 text-xs font-semibold text-[#29b6f6] transition hover:border-[#29b6f6] hover:bg-[#29b6f6] hover:text-[#141414]" aria-label="Open online users"><AlignJustify size={16} /> Menu</button>
+          </div>
         </div>
       </section>
-      <button type="button" onClick={() => setOnlineOpen(true)} className="absolute bottom-[76px] right-3 z-20 grid h-10 w-10 place-items-center rounded-full border border-[#262626] bg-[#222222] text-[#29b6f6] shadow-xl transition hover:bg-[#29b6f6] hover:text-[#141414]" aria-label="Open online users"><AlignJustify size={19} /></button>
       <OnlineUsers open={onlineOpen} onClose={() => setOnlineOpen(false)} users={onlineUsers} currentUser={user} onSelect={setProfileUser} />
       <ProfileModal open={Boolean(profileUser)} user={profileUser} onClose={() => setProfileUser(null)} onOpenPrivate={openDirectMessage} />
     </div>

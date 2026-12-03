@@ -1,4 +1,4 @@
-import { Flag, Gift, Menu as MenuIcon, MessageCircle, Share2, Star, X } from 'lucide-react';
+import { Flag, Gift, Menu as MenuIcon, MessageCircle, Share2, Star, ThumbsUp, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import Modal from '../common/Modal.jsx';
 import Avatar from '../common/Avatar.jsx';
@@ -8,7 +8,8 @@ import { useAuth } from '../../contexts/AuthContext.jsx';
 import { findOrCreatePrivateChat } from '../../services/chatService';
 import { sendFriendRequest } from '../../services/notificationService';
 import { createUserReport } from '../../services/moderationService';
-import { setUserIgnored, watchIgnoredUsers } from '../../services/userService';
+import { levelFromXp } from '../../services/progressService';
+import { setProfileLike, setUserIgnored, watchIgnoredUsers, watchProfileLikes } from '../../services/userService';
 import { isUserOnline, presenceStatus } from '../../lib/presence';
 import { notify } from '../common/Toast';
 
@@ -27,13 +28,24 @@ export default function ProfileModal({ user, open, onClose, onOpenPrivate }) {
   const [reportReason, setReportReason] = useState('Harassment');
   const [reportDetails, setReportDetails] = useState('');
   const [ignoredIds, setIgnoredIds] = useState([]);
+  const [likes, setLikes] = useState([]);
   const isSelf = user?.uid === currentUser?.uid;
   const isFriend = currentUser?.friends?.includes(user?.uid);
   const isIgnored = Boolean(user?.uid && ignoredIds.includes(user.uid));
+  const level = user?.level ?? levelFromXp(user?.xp);
+  const likesCount = likes.length;
+  const hasLiked = Boolean(currentUser?.uid && likes.some((item) => (item.uid || item.id) === currentUser.uid));
 
   useEffect(() => watchIgnoredUsers(currentUser?.uid, setIgnoredIds, (error) => {
     console.error('Unable to load ignored members.', error);
   }), [currentUser?.uid]);
+
+  useEffect(() => {
+    if (!open || !user?.uid) return undefined;
+    return watchProfileLikes(user.uid, setLikes, (error) => {
+      console.error('Unable to load profile likes.', error);
+    });
+  }, [open, user?.uid]);
 
   useEffect(() => {
     if (!open) {
@@ -97,21 +109,38 @@ export default function ProfileModal({ user, open, onClose, onOpenPrivate }) {
     }
   }
 
+  async function handleLike() {
+    if (!currentUser?.uid || !user?.uid || isSelf) return;
+    try {
+      await setProfileLike(user.uid, currentUser.uid, !hasLiked);
+    } catch (error) {
+      console.error('Unable to update this like.', error);
+      notify.error(error.message || 'Unable to update this like.');
+    }
+  }
+
   return (
-    <Modal open={open} onClose={onClose} title="Profile">
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="Profile"
+      hideClose
+      headerActions={(
+        <>
+          {!isSelf ? <button type="button" className="grid h-9 w-9 place-items-center rounded-full text-[#8e8e8e] transition hover:bg-white/5 hover:text-white" onClick={() => setReportOpen(true)} aria-label="Report member"><Flag size={16} /></button> : null}
+          {!isSelf ? <button type="button" className="grid h-9 w-9 place-items-center rounded-full text-[#8e8e8e] transition hover:bg-white/5 hover:text-white" onClick={() => setMenuOpen(true)} aria-label="Profile actions"><MenuIcon size={17} /></button> : null}
+          <button type="button" className="grid h-9 w-9 place-items-center rounded-full text-[#8e8e8e] transition hover:bg-white/5 hover:text-white" onClick={onClose} aria-label="Close profile"><X size={17} /></button>
+        </>
+      )}
+    >
       {user ? (
         <div className="relative -mx-1 -mt-1">
           <div className="h-[150px] rounded-xl bg-gradient-to-r from-[#29b6f6]/35 via-[#222222] to-[#1c1c1c]" style={user.coverURL ? { backgroundImage: `linear-gradient(rgba(20,20,20,.15), rgba(20,20,20,.45)), url(${user.coverURL})`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined} />
-          <div className="absolute right-3 top-3 flex items-center gap-1">
-            {!isSelf ? <button type="button" className="grid h-8 w-8 place-items-center rounded-full bg-black/35 text-white transition hover:bg-black/60" onClick={() => setReportOpen(true)} aria-label="Report member"><Flag size={16} /></button> : null}
-            {!isSelf ? <button type="button" className="grid h-8 w-8 place-items-center rounded-full bg-black/35 text-white transition hover:bg-black/60" onClick={() => setMenuOpen(true)} aria-label="Profile actions"><MenuIcon size={17} /></button> : null}
-            <button type="button" className="grid h-8 w-8 place-items-center rounded-full bg-black/35 text-white transition hover:bg-black/60" onClick={onClose} aria-label="Close profile"><X size={17} /></button>
-          </div>
           <div className="-mt-10 flex items-end gap-3 px-4">
             <Avatar src={user.photoURL} name={user.displayName || user.username} size="xl" status={presenceStatus(user)} className="rounded-2xl ring-4 ring-[#1c1c1c]" />
             <div className="min-w-0 pb-1"><div className="flex items-center gap-2"><h3 className="truncate text-xl font-bold text-white">{user.displayName || user.username}</h3><Badge>{user.role || 'member'}</Badge></div><p className="truncate text-sm text-[#8e8e8e]">@{user.username || 'member'}</p></div>
           </div>
-          <div className="mt-4 flex gap-2 px-4"><span className="inline-flex items-center gap-1 rounded-full bg-[#222222] px-3 py-1 text-xs text-[#dedede]"><Star size={13} className="text-[#29b6f6]" /> {user.stars ?? 0}</span><span className="rounded-full bg-[#222222] px-3 py-1 text-xs text-[#dedede]">♥ {user.likes ?? 0}</span></div>
+          <div className="mt-4 flex items-center gap-2 px-4"><span className="inline-flex items-center gap-1 rounded-full bg-[#222222] px-3 py-1 text-xs font-semibold text-[#dedede]"><Star size={13} className="text-[#29b6f6]" /> Lv {level}</span><button type="button" onClick={handleLike} disabled={isSelf || !currentUser?.uid} className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold transition ${hasLiked ? 'bg-[#29b6f6] text-[#141414]' : 'bg-[#222222] text-[#dedede] hover:bg-[#2a2a2a]'} disabled:cursor-not-allowed disabled:opacity-60`} aria-pressed={hasLiked} aria-label={isSelf ? 'You cannot like your own profile' : hasLiked ? 'Remove like' : 'Like this profile'}><ThumbsUp size={13} /> {likesCount}</button></div>
           <div className="mt-4 flex border-b border-[#262626] px-2">{tabs.map((tab) => <button type="button" key={tab} onClick={() => setActiveTab(tab)} className={`border-b-2 px-2.5 py-2 text-xs font-semibold ${activeTab === tab ? 'border-[#29b6f6] text-[#29b6f6]' : 'border-transparent text-[#8e8e8e]'}`}>{tab}</button>)}</div>
           <div className="space-y-3 px-4 py-4 text-sm text-[#dedede]">
             {activeTab === 'Info' ? <div className="grid grid-cols-2 gap-x-4 gap-y-2">{infoRows.map(([label, value]) => <div key={label} className="border-b border-[#262626] py-1.5"><p className="text-[11px] text-[#8e8e8e]">{label}</p><p className="truncate">{value}</p></div>)}</div> : null}

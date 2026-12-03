@@ -17,6 +17,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { auth, db } from '../lib/firebase';
+import { awardRoomMessageXp } from './progressService';
 
 function serializeReply(replyTo) {
   if (!replyTo) return null;
@@ -168,6 +169,8 @@ export async function sendMessage({ roomId, author, text, attachments = [], repl
         messageData({ roomId, author, text, attachments, replyTo, clientMessageId }),
         { merge: true },
       );
+      // Room messages are the only XP source. Never decrement on deletion.
+      awardRoomMessageXp(author.uid);
       return messageRef;
     } catch (error) {
       console.error('Unable to send room message.', { roomId, code: error?.code, error });

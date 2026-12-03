@@ -37,11 +37,12 @@ function publicProfile(profile) {
     country: profile.country || '',
     createdAt: profile.createdAt || serverTimestamp(),
     lastSeen: profile.lastSeen || serverTimestamp(),
+    level: Math.max(0, Math.floor((Number(profile.xp) || 0) / 10)),
   };
 }
 
 function publicProfileUpdates(data) {
-  const keys = ['username', 'displayName', 'photoURL', 'coverURL', 'bio', 'status', 'country'];
+  const keys = ['username', 'displayName', 'photoURL', 'coverURL', 'bio', 'status', 'country', 'level'];
   return Object.fromEntries(keys.filter((key) => key in data).map((key) => [key, data[key]]));
 }
 
@@ -74,6 +75,10 @@ export async function ensureUserDocument(user, overrides = {}) {
       rooms: [],
       theme: 'dark',
       notificationsEnabled: true,
+      xp: 0,
+      xpByDay: {},
+      diamonds: 0,
+      gold: 0,
       ...overrides,
     };
     const batch = writeBatch(db);
@@ -206,4 +211,23 @@ export async function setUserIgnored(uid, targetUid, ignored) {
     return;
   }
   await deleteDoc(ignoredRef);
+}
+
+export function watchProfileLikes(targetUid, callback, onError = console.error) {
+  if (!targetUid) return () => {};
+  return onSnapshot(collection(db, 'profileLikes', targetUid, 'users'), (snapshot) => {
+    callback(snapshot.docs.map((item) => ({ id: item.id, ...item.data() })));
+  }, onError);
+}
+
+export async function setProfileLike(targetUid, likerUid, liked) {
+  if (!targetUid || !likerUid || targetUid === likerUid) {
+    throw new Error('You cannot like your own profile.');
+  }
+  const likeRef = doc(db, 'profileLikes', targetUid, 'users', likerUid);
+  if (liked) {
+    await setDoc(likeRef, { uid: likerUid, createdAt: serverTimestamp() });
+    return;
+  }
+  await deleteDoc(likeRef);
 }

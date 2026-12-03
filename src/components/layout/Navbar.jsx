@@ -2,10 +2,8 @@ import { Bell, Gift, LayoutGrid, Mail, Menu, UserPlus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext.jsx';
-import { presenceStatus } from '../../lib/presence';
-import Avatar from '../common/Avatar.jsx';
-import Dropdown from '../common/Dropdown.jsx';
 import DirectMessagesPopover from '../chat/DirectMessagesPopover.jsx';
+import ProfileMenu from './ProfileMenu.jsx';
 import { notify } from '../common/Toast';
 import { watchNotifications } from '../../services/notificationService';
 
@@ -60,11 +58,7 @@ export default function Navbar({ onMenu, onOpenDirectMessage, onOpenRooms }) {
             {unreadCount ? <span className="absolute right-0.5 top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-[#29b6f6] px-1 text-[9px] font-bold text-[#141414]">{unreadCount > 9 ? '9+' : unreadCount}</span> : null}
           </Link>
           <button type="button" onClick={onOpenRooms} className={iconButton} aria-label="Rooms" title="Rooms"><LayoutGrid size={18} /></button>
-          <Dropdown trigger={<span className="grid h-9 w-9 place-items-center"><Avatar src={user?.photoURL} name={user?.displayName} status={presenceStatus(user)} size="sm" /></span>}>
-            <Link className="block rounded-lg px-3 py-2 text-sm text-slate-300 hover:bg-white/8" to="/app/profile">Profile</Link>
-            <Link className="block rounded-lg px-3 py-2 text-sm text-slate-300 hover:bg-white/8" to="/app/profile/edit">Edit Profile</Link>
-            <Link className="block rounded-lg px-3 py-2 text-sm text-slate-300 hover:bg-white/8" to="/app/settings">Settings</Link>
-          </Dropdown>
+          <ProfileMenu />
         </div>
       </div>
       <DirectMessagesPopover open={privateOpen} onClose={() => setPrivateOpen(false)} onOpenChat={onOpenDirectMessage} />
