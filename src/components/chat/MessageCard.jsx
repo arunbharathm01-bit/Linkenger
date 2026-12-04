@@ -2,6 +2,7 @@ import { Crown, Pin, ShieldCheck } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { useRef, useState } from 'react';
 import Avatar from '../common/Avatar.jsx';
+import VoiceMessageCard from './VoiceMessageCard.jsx';
 
 function getYouTubeId(text) {
   const match = text?.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/i);
@@ -43,6 +44,7 @@ export default function MessageCard({ message, onReply, onProfile }) {
   const username = message.username || message.authorName || 'Member';
   const avatar = message.avatar || message.authorPhoto;
   const role = message.role || message.authorRole || 'user';
+  const isAudio = message.type === 'audio' && Boolean(message.audioUrl);
 
   function isInteractive(target) {
     return Boolean(target?.closest?.('button, a, input, textarea, select, [role="button"]'));
@@ -100,9 +102,12 @@ export default function MessageCard({ message, onReply, onProfile }) {
               <span className="min-w-0 truncate">{message.replyTo.text}</span>
             </div>
           ) : null}
-          <p className={`mt-1 whitespace-pre-wrap break-words text-sm leading-6 ${deleted ? 'italic text-[#8e8e8e]' : 'text-[#e0e0e0]'}`}>
-            {deleted ? 'Message deleted' : message.text}
-          </p>
+          {deleted ? (
+            <p className="mt-1 whitespace-pre-wrap break-words text-sm italic leading-6 text-[#8e8e8e]">Message deleted</p>
+          ) : (!isAudio || message.text?.trim()) ? (
+            <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-6 text-[#e0e0e0]">{message.text}</p>
+          ) : null}
+          {!deleted && isAudio ? <VoiceMessageCard src={message.audioUrl} durationSec={message.durationSec} className="mt-1.5" /> : null}
           {!deleted && videoId ? <YouTubeEmbed videoId={videoId} /> : null}
           {message.attachments?.length ? (
             <div className="mt-3 flex flex-wrap gap-2">

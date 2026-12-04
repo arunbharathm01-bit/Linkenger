@@ -26,10 +26,10 @@ export default function Profile() {
       <div className="h-48 rounded-3xl bg-gradient-to-r from-brand-500/40 to-teal-400/20" style={profile?.coverURL ? { backgroundImage: `url(${profile.coverURL})`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined} />
       <div className="-mt-10 flex flex-wrap items-end justify-between gap-3 px-4">
         <div className="flex items-end gap-4">
-          <Avatar src={profile?.photoURL} name={profile?.displayName} size="lg" status={presenceStatus(profile)} />
+          <Avatar src={profile?.photoURL} name={profile?.username || profile?.displayName} size="lg" status={presenceStatus(profile)} />
           <div className="pb-2">
-            <h1 className="text-3xl font-black text-white">{profile?.displayName}</h1>
-            <p className="text-slate-400">@{profile?.username} · {profile?.country || 'Earth'}</p>
+            <h1 className="text-3xl font-black text-white">{profile?.username || profile?.displayName}</h1>
+            <p className="text-slate-400">{profile?.country || 'Earth'}</p>
           </div>
         </div>
         {targetUid === user.uid ? <Link to="/app/profile/edit"><Button>Edit Profile</Button></Link> : null}

@@ -10,8 +10,7 @@ import { updateProfile } from '../services/userService';
 import { uploadAvatar, uploadCover } from '../services/storageService';
 
 const schema = z.object({
-  displayName: z.string().min(2),
-  username: z.string().min(2).regex(/^[a-z0-9_]+$/),
+  username: z.string().min(2).max(18).regex(/^[a-z0-9_]+$/, 'Use 2–18 lowercase letters, numbers, or underscores.'),
   bio: z.string().max(220),
   country: z.string().max(60),
   theme: z.string(),
@@ -24,7 +23,6 @@ export default function EditProfile() {
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm({
     resolver: zodResolver(schema),
     defaultValues: {
-      displayName: user.displayName,
       username: user.username,
       bio: user.bio,
       country: user.country,
@@ -49,7 +47,6 @@ export default function EditProfile() {
       <form onSubmit={handleSubmit(submit)} className="mt-6 space-y-4">
         <Input label="Avatar" type="file" accept="image/*" onChange={(event) => setAvatar(event.target.files?.[0])} />
         <Input label="Cover image" type="file" accept="image/*" onChange={(event) => setCover(event.target.files?.[0])} />
-        <Input label="Display name" error={errors.displayName?.message} {...register('displayName')} />
         <Input label="Username" error={errors.username?.message} {...register('username')} />
         <label className="block space-y-2"><span className="text-sm font-medium text-slate-300">Bio</span><textarea className="field min-h-28" {...register('bio')} /></label>
         <Input label="Country" error={errors.country?.message} {...register('country')} />

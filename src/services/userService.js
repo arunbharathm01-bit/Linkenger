@@ -18,10 +18,37 @@ import {
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { MOCK_ADMIN_EMAILS } from '../config/admins';
+import { levelFromXp } from './progressService';
+
+export function normalizeUsername(value) {
+  return String(value || '').trim().toLowerCase().replace(/\s+/g, '').replace(/[^a-z0-9_]/g, '').slice(0, 18);
+}
 
 export function makeUsername(user) {
   const source = user.displayName || user.email?.split('@')[0] || 'chatter';
-  return source.toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 18) || `user${Date.now()}`;
+  return normalizeUsername(source) || `user${Date.now()}`;
+}
+
+export async function isUsernameTaken(username, excludeUid = null) {
+  const normalized = normalizeUsername(username);
+  if (!normalized) return false;
+  const snapshot = await getDocs(query(
+    collection(db, 'publicUsers'),
+    where('username', '==', normalized),
+    limit(1),
+  ));
+  return snapshot.docs.some((item) => item.id !== excludeUid);
+}
+
+async function makeUniqueUsername(base) {
+  let candidate = normalizeUsername(base) || `user${Date.now().toString(36).slice(-6)}`;
+  let suffix = 1;
+  while (await isUsernameTaken(candidate)) {
+    suffix += 1;
+    const suffixText = `_${suffix}`;
+    candidate = `${candidate.slice(0, Math.max(1, 18 - suffixText.length))}${suffixText}`;
+  }
+  return candidate;
 }
 
 function publicProfile(profile) {
@@ -37,7 +64,7 @@ function publicProfile(profile) {
     country: profile.country || '',
     createdAt: profile.createdAt || serverTimestamp(),
     lastSeen: profile.lastSeen || serverTimestamp(),
-    level: Math.max(0, Math.floor((Number(profile.xp) || 0) / 10)),
+    level: levelFromXp(profile.xp),
   };
 }
 
@@ -48,6 +75,7 @@ function publicProfileUpdates(data) {
 
 export async function ensureUserDocument(user, overrides = {}) {
   if (!user) return null;
+  const { strictUsername = false, ...profileOverrides } = overrides;
 
   const ref = doc(db, 'users', user.uid);
   const snapshot = await getDoc(ref);
@@ -55,10 +83,16 @@ export async function ensureUserDocument(user, overrides = {}) {
   const role = user.emailVerified && MOCK_ADMIN_EMAILS.includes(email) ? 'admin' : 'user';
 
   if (!snapshot.exists()) {
+    const desiredUsername = normalizeUsername(profileOverrides.username || makeUsername(user));
+    let username = desiredUsername;
+    if (await isUsernameTaken(username, user.uid)) {
+      if (strictUsername) throw new Error('Username is already taken!');
+      username = await makeUniqueUsername(desiredUsername);
+    }
     const profile = {
       uid: user.uid,
-      username: makeUsername(user),
-      displayName: user.displayName || user.email?.split('@')[0] || 'New Chatter',
+      username,
+      displayName: username,
       email: user.email || '',
       photoURL: user.photoURL || '',
       coverURL: '',
@@ -79,7 +113,7 @@ export async function ensureUserDocument(user, overrides = {}) {
       xpByDay: {},
       diamonds: 0,
       gold: 0,
-      ...overrides,
+      ...profileOverrides,
     };
     const batch = writeBatch(db);
     batch.set(ref, profile);
@@ -88,12 +122,15 @@ export async function ensureUserDocument(user, overrides = {}) {
     return profile;
   }
 
+  const data = snapshot.data();
+  const existingUsername = normalizeUsername(data.username || data.displayName);
   const updates = {
     status: 'online',
     lastSeen: serverTimestamp(),
-    ...(role === 'admin' && snapshot.data().role !== 'admin' ? { role: 'admin' } : {}),
+    ...(existingUsername && data.displayName !== existingUsername ? { displayName: existingUsername } : {}),
+    ...(role === 'admin' && data.role !== 'admin' ? { role: 'admin' } : {}),
   };
-  const nextProfile = { ...snapshot.data(), ...updates };
+  const nextProfile = { ...data, ...updates };
   const batch = writeBatch(db);
   batch.update(ref, updates);
   batch.set(doc(db, 'publicUsers', user.uid), publicProfile(nextProfile), { merge: true });
@@ -136,9 +173,20 @@ export function watchOnlineUsers(callback) {
 }
 
 export async function updateProfile(uid, data) {
+  const nextData = { ...data };
+  if (nextData.username !== undefined) {
+    const username = normalizeUsername(nextData.username);
+    if (!/^[a-z0-9_]{2,18}$/.test(username)) {
+      throw new Error('Username must be 2–18 lowercase letters, numbers, or underscores.');
+    }
+    if (await isUsernameTaken(username, uid)) throw new Error('Username is already taken!');
+    nextData.username = username;
+    nextData.displayName = username;
+  }
+
   const batch = writeBatch(db);
-  batch.update(doc(db, 'users', uid), { ...data, updatedAt: serverTimestamp() });
-  const publicUpdates = publicProfileUpdates(data);
+  batch.update(doc(db, 'users', uid), { ...nextData, updatedAt: serverTimestamp() });
+  const publicUpdates = publicProfileUpdates(nextData);
   if (Object.keys(publicUpdates).length) {
     batch.update(doc(db, 'publicUsers', uid), { ...publicUpdates, updatedAt: serverTimestamp() });
   }
@@ -154,9 +202,20 @@ export async function setPresence(uid, status) {
 }
 
 export async function adminUpdateUser(uid, updates) {
+  const nextUpdates = { ...updates };
+  if (nextUpdates.username !== undefined) {
+    const username = normalizeUsername(nextUpdates.username);
+    if (!/^[a-z0-9_]{2,18}$/.test(username)) {
+      throw new Error('Username must be 2–18 lowercase letters, numbers, or underscores.');
+    }
+    if (await isUsernameTaken(username, uid)) throw new Error('Username is already taken!');
+    nextUpdates.username = username;
+    nextUpdates.displayName = username;
+  }
+
   const batch = writeBatch(db);
-  batch.update(doc(db, 'users', uid), { ...updates, updatedAt: serverTimestamp() });
-  const publicUpdates = { ...publicProfileUpdates(updates), ...(updates.role ? { role: updates.role } : {}) };
+  batch.update(doc(db, 'users', uid), { ...nextUpdates, updatedAt: serverTimestamp() });
+  const publicUpdates = { ...publicProfileUpdates(nextUpdates), ...(nextUpdates.role ? { role: nextUpdates.role } : {}) };
   if (Object.keys(publicUpdates).length) {
     batch.update(doc(db, 'publicUsers', uid), { ...publicUpdates, updatedAt: serverTimestamp() });
   }

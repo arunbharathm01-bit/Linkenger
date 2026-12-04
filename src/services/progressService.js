@@ -7,23 +7,35 @@ import {
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 
-export const XP_PER_LEVEL = 10;
+export const XP_STEP = 10;
 export const DIAMONDS_PER_MINUTE = 1;
 export const GOLD_PER_MINUTE = 10;
 
-export function levelFromXp(totalXp) {
-  const value = Number(totalXp);
-  return Number.isFinite(value) && value > 0 ? Math.floor(value / XP_PER_LEVEL) : 0;
-}
-
+// Level L requires the cumulative total of 10 + 20 + ... + 10*L XP.
+// Level 0 is the starting level; Level 1 needs 10 XP, Level 2 needs 30 XP, etc.
 export function xpProgress(totalXp) {
   const value = Math.max(0, Number(totalXp) || 0);
+  let level = 0;
+  let spent = 0;
+  while (spent + XP_STEP * (level + 1) <= value) {
+    spent += XP_STEP * (level + 1);
+    level += 1;
+  }
+  const currentLevelXp = value - spent;
+  const xpNeededForNextLevel = XP_STEP * (level + 1);
   return {
-    level: levelFromXp(value),
-    progress: value % XP_PER_LEVEL,
-    required: XP_PER_LEVEL,
-    percent: ((value % XP_PER_LEVEL) / XP_PER_LEVEL) * 100,
+    level,
+    currentLevelXp,
+    xpNeededForNextLevel,
+    progress: currentLevelXp,
+    required: xpNeededForNextLevel,
+    percent: (currentLevelXp / xpNeededForNextLevel) * 100,
+    total: value,
   };
+}
+
+export function levelFromXp(totalXp) {
+  return xpProgress(totalXp).level;
 }
 
 export function xpDayKey(date = new Date()) {

@@ -1,4 +1,4 @@
-import { Sparkles, Star } from 'lucide-react';
+import { Star } from 'lucide-react';
 import Modal from '../common/Modal.jsx';
 import { xpStats } from '../../services/progressService';
 
@@ -31,7 +31,7 @@ export default function LevelInfoModal({ open, onClose, user }) {
           </div>
           <div className="mt-4">
             <div className="mb-1 flex items-center justify-between text-[11px] text-[#8e8e8e]">
-              <span>{stats.progress} / {stats.required} XP to next level</span>
+              <span>{stats.currentLevelXp} / {stats.xpNeededForNextLevel} XP to next level</span>
               <span>{Math.round(stats.percent)}%</span>
             </div>
             <div className="h-2.5 overflow-hidden rounded-full bg-[#262626]">
@@ -45,11 +45,6 @@ export default function LevelInfoModal({ open, onClose, user }) {
           <Stat label="Monthly" value={stats.monthly} />
           <Stat label="Total" value={stats.total} />
         </div>
-
-        <p className="flex items-start gap-2 rounded-xl border border-[#262626] bg-[#1c1c1c] px-3 py-2.5 text-xs leading-5 text-[#8e8e8e]">
-          <Sparkles size={15} className="mt-0.5 shrink-0 text-[#29b6f6]" />
-          Earn +1 XP for every message sent in a chat room. Every 10 XP advances one level. Direct messages do not grant XP.
-        </p>
       </div>
     </Modal>
   );

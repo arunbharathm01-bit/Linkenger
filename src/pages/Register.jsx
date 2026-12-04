@@ -9,7 +9,7 @@ import { notify } from '../components/common/Toast';
 import { registerWithEmail, signInWithGoogle } from '../services/authService';
 
 const schema = z.object({
-  displayName: z.string().min(2),
+  username: z.string().min(2).max(18).regex(/^[a-z0-9_]+$/, 'Use 2–18 lowercase letters, numbers, or underscores.'),
   email: z.string().email(),
   password: z.string().min(6),
 });
@@ -40,7 +40,7 @@ export default function Register() {
     <div className="glass rounded-3xl p-6">
       <h1 className="text-2xl font-bold text-white">Create your account</h1>
       <form onSubmit={handleSubmit(submit)} className="mt-6 space-y-4">
-        <Input label="Display name" error={errors.displayName?.message} {...register('displayName')} />
+        <Input label="Username" error={errors.username?.message} {...register('username')} />
         <Input label="Email" type="email" error={errors.email?.message} {...register('email')} />
         <Input label="Password" type="password" error={errors.password?.message} {...register('password')} />
         <Button className="w-full" isLoading={isSubmitting}>Register</Button>

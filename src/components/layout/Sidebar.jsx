@@ -4,7 +4,6 @@ import {
   Crown,
   Gamepad2,
   Hash,
-  LogOut,
   Newspaper,
   ScrollText,
   ShoppingBag,
@@ -14,14 +13,11 @@ import {
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { NavLink } from 'react-router-dom';
-import { useAuth } from '../../contexts/AuthContext.jsx';
-import { logout } from '../../services/authService';
 
 const navigation = [
   { label: 'Room list', action: 'rooms', icon: Hash },
   { label: 'Friends wall', to: '/app/friends', icon: UsersRound },
   { label: 'News', action: 'news', icon: Newspaper },
-  { label: 'Game', to: '/app/private', icon: Gamepad2 },
   { label: 'Membership', icon: Crown },
   { label: 'Rules', action: 'rules', icon: ScrollText },
   { label: 'Tools', icon: Wrench, expandable: true },
@@ -43,17 +39,7 @@ function MenuItem({ item, expanded, onToggle, onNavigate, onAction }) {
 }
 
 export default function Sidebar({ open, onNavigate, onAction }) {
-  const { user } = useAuth();
   const [expanded, setExpanded] = useState(null);
-
-  async function handleLogout() {
-    try {
-      await logout(user?.uid);
-    } catch (error) {
-      console.error('Unable to log out.', error);
-    }
-    onNavigate();
-  }
 
   return (
     <motion.aside
@@ -83,13 +69,6 @@ export default function Sidebar({ open, onNavigate, onAction }) {
           </div>
         ))}
       </nav>
-
-      <div className="mt-2 border-t border-[#262626] pt-2">
-        <button type="button" onClick={handleLogout} className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-[#dedede] transition hover:bg-rose-500/10 hover:text-rose-300">
-          <LogOut size={18} className="text-[#29b6f6]" />
-          Logout
-        </button>
-      </div>
     </motion.aside>
   );
 }

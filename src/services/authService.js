@@ -1,6 +1,7 @@
 import {
   browserLocalPersistence,
   createUserWithEmailAndPassword,
+  deleteUser,
   sendPasswordResetEmail,
   setPersistence,
   signInWithEmailAndPassword,
@@ -9,7 +10,7 @@ import {
   updateProfile as updateAuthProfile,
 } from 'firebase/auth';
 import { auth, googleProvider } from '../lib/firebase';
-import { ensureUserDocument, setPresence } from './userService';
+import { ensureUserDocument, normalizeUsername, setPresence } from './userService';
 
 async function setLocalPersistence() {
   // Popup auth avoids redirect/sessionStorage state restoration errors on mobile.
@@ -27,12 +28,20 @@ export async function signInWithGoogle() {
   return result.user;
 }
 
-export async function registerWithEmail({ email, password, displayName }) {
+export async function registerWithEmail({ email, password, username }) {
   await setLocalPersistence();
+  const normalized = normalizeUsername(username);
   const result = await createUserWithEmailAndPassword(auth, email, password);
-  await updateAuthProfile(result.user, { displayName });
-  await ensureUserDocument(result.user, { displayName, username: displayName.toLowerCase().replace(/\s+/g, '') });
-  return result.user;
+  try {
+    await updateAuthProfile(result.user, { displayName: normalized });
+    await ensureUserDocument(result.user, { username: normalized, strictUsername: true });
+    return result.user;
+  } catch (error) {
+    if (error?.message === 'Username is already taken!') {
+      await deleteUser(result.user).catch(() => {});
+    }
+    throw error;
+  }
 }
 
 export async function loginWithEmail({ email, password }) {

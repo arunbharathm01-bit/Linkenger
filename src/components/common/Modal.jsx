@@ -23,7 +23,7 @@ export default function Modal({ open, title, children, onClose, headerActions = 
               <div className="flex items-center gap-1">
                 {headerActions}
                 {!hideClose ? (
-                  <Button variant="ghost" onClick={onClose} aria-label="Close" className="h-9 w-9 px-0">
+                  <Button variant="ghost" onClick={onClose} aria-label="Close" className="h-9 w-9 rounded-full px-0 !text-white hover:bg-white/15">
                     <X size={18} />
                   </Button>
                 ) : null}

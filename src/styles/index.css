@@ -105,6 +105,15 @@ select {
 ::-webkit-scrollbar-thumb {
   background: rgba(148, 163, 184, 0.22);
   border-radius: 999px;
+  transition: background 0.25s ease;
+}
+
+.scrollbar-idle {
+  scrollbar-color: transparent transparent;
+}
+
+.scrollbar-idle::-webkit-scrollbar-thumb {
+  background: transparent;
 }
 
 @layer components {

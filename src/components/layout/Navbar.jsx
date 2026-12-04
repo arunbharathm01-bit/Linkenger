@@ -1,4 +1,4 @@
-import { Bell, Gift, LayoutGrid, Mail, Menu, UserPlus } from 'lucide-react';
+import { Bell, Gift, Mail, Menu, UserPlus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext.jsx';
@@ -25,7 +25,7 @@ function playNotificationSound() {
 
 const iconButton = 'relative grid h-9 w-9 shrink-0 place-items-center rounded-full text-[#b8b8b8] transition hover:bg-white/5 hover:text-[#29b6f6]';
 
-export default function Navbar({ onMenu, onOpenDirectMessage, onOpenRooms }) {
+export default function Navbar({ onMenu, onOpenDirectMessage }) {
   const { user } = useAuth();
   const [unreadCount, setUnreadCount] = useState(0);
   const previousNotificationIds = useRef(null);
@@ -57,7 +57,6 @@ export default function Navbar({ onMenu, onOpenDirectMessage, onOpenRooms }) {
             <Bell size={18} />
             {unreadCount ? <span className="absolute right-0.5 top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-[#29b6f6] px-1 text-[9px] font-bold text-[#141414]">{unreadCount > 9 ? '9+' : unreadCount}</span> : null}
           </Link>
-          <button type="button" onClick={onOpenRooms} className={iconButton} aria-label="Rooms" title="Rooms"><LayoutGrid size={18} /></button>
           <ProfileMenu />
         </div>
       </div>

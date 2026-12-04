@@ -137,8 +137,8 @@ export default function ProfileModal({ user, open, onClose, onOpenPrivate }) {
         <div className="relative -mx-1 -mt-1">
           <div className="h-[150px] rounded-xl bg-gradient-to-r from-[#29b6f6]/35 via-[#222222] to-[#1c1c1c]" style={user.coverURL ? { backgroundImage: `linear-gradient(rgba(20,20,20,.15), rgba(20,20,20,.45)), url(${user.coverURL})`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined} />
           <div className="-mt-10 flex items-end gap-3 px-4">
-            <Avatar src={user.photoURL} name={user.displayName || user.username} size="xl" status={presenceStatus(user)} className="rounded-2xl ring-4 ring-[#1c1c1c]" />
-            <div className="min-w-0 pb-1"><div className="flex items-center gap-2"><h3 className="truncate text-xl font-bold text-white">{user.displayName || user.username}</h3><Badge>{user.role || 'member'}</Badge></div><p className="truncate text-sm text-[#8e8e8e]">@{user.username || 'member'}</p></div>
+            <Avatar src={user.photoURL} name={user.username || user.displayName} size="xl" status={presenceStatus(user)} className="rounded-2xl ring-4 ring-[#1c1c1c]" />
+            <div className="min-w-0 pb-1"><div className="flex items-center gap-2"><h3 className="truncate text-xl font-bold text-white">{user.username || user.displayName}</h3>{user.role && user.role !== 'user' ? <Badge>{user.role}</Badge> : null}</div></div>
           </div>
           <div className="mt-4 flex items-center gap-2 px-4"><span className="inline-flex items-center gap-1 rounded-full bg-[#222222] px-3 py-1 text-xs font-semibold text-[#dedede]"><Star size={13} className="text-[#29b6f6]" /> Lv {level}</span><button type="button" onClick={handleLike} disabled={isSelf || !currentUser?.uid} className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold transition ${hasLiked ? 'bg-[#29b6f6] text-[#141414]' : 'bg-[#222222] text-[#dedede] hover:bg-[#2a2a2a]'} disabled:cursor-not-allowed disabled:opacity-60`} aria-pressed={hasLiked} aria-label={isSelf ? 'You cannot like your own profile' : hasLiked ? 'Remove like' : 'Like this profile'}><ThumbsUp size={13} /> {likesCount}</button></div>
           <div className="mt-4 flex border-b border-[#262626] px-2">{tabs.map((tab) => <button type="button" key={tab} onClick={() => setActiveTab(tab)} className={`border-b-2 px-2.5 py-2 text-xs font-semibold ${activeTab === tab ? 'border-[#29b6f6] text-[#29b6f6]' : 'border-transparent text-[#8e8e8e]'}`}>{tab}</button>)}</div>
@@ -153,7 +153,7 @@ export default function ProfileModal({ user, open, onClose, onOpenPrivate }) {
       ) : null}
 
       <Modal open={menuOpen} onClose={() => setMenuOpen(false)} title="Member actions">
-        <div className="mb-4 flex items-center gap-3"><Avatar src={user?.photoURL} name={user?.displayName || user?.username} size="sm" /><span className="font-semibold text-white">{user?.displayName || user?.username}</span></div>
+        <div className="mb-4 flex items-center gap-3"><Avatar src={user?.photoURL} name={user?.username || user?.displayName} size="sm" /><span className="font-semibold text-white">{user?.username || user?.displayName}</span></div>
         <div className="space-y-2">
           <button type="button" disabled={isIgnored} onClick={handlePrivate} className="flex w-full items-center gap-3 rounded-lg bg-[#262626] px-3 py-3 text-left text-sm text-white disabled:cursor-not-allowed disabled:opacity-50"><MessageCircle size={17} className="text-[#29b6f6]" />Private {isIgnored ? '(ignored)' : ''}</button>
           {!isFriend ? <button type="button" onClick={handleAddFriend} className="w-full rounded-lg bg-[#262626] px-3 py-3 text-left text-sm text-white">Add friend</button> : null}

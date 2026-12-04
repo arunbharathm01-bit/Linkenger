@@ -25,7 +25,7 @@ function serializeReply(replyTo) {
     id: replyTo.id,
     authorName: replyTo.authorName,
     avatar: replyTo.avatar || replyTo.authorPhoto || '',
-    text: replyTo.text || '',
+    text: replyTo.text || (replyTo.type === 'audio' ? 'Voice message' : ''),
   };
 }
 
@@ -38,7 +38,7 @@ function uniqueById(items) {
   return [...new Map(items.map((item) => [item.id || item.uid, item])).values()];
 }
 
-function messageData({ author, text, attachments, replyTo, clientMessageId, roomId, pinned = false }) {
+function messageData({ author, text, attachments, replyTo, clientMessageId, roomId, pinned = false, audio = null }) {
   const username = author.username || author.displayName || '';
   const avatar = author.photoURL || '';
   const role = author.role || 'user';
@@ -59,6 +59,12 @@ function messageData({ author, text, attachments, replyTo, clientMessageId, room
     attachments,
     replyTo: serializeReply(replyTo),
     seenBy: [author.uid],
+    ...(audio ? {
+      type: 'audio',
+      audioUrl: audio.audioUrl,
+      durationSec: audio.durationSec,
+      fileSize: audio.fileSize,
+    } : {}),
     ...(roomId ? { pinned } : {}),
     editedAt: null,
     deletedAt: null,
@@ -78,14 +84,16 @@ function assertAuthenticatedAuthor(author) {
   if (currentUser.uid !== author.uid) throw new Error('Your sign-in changed. Please wait for your profile to refresh and try again.');
 }
 
-function validateOutgoingMessage({ roomId, author, text, attachments }) {
+function validateOutgoingMessage({ roomId, author, text, attachments, audio }) {
   assertAuthenticatedAuthor(author);
   if (roomId !== undefined && !roomId) throw new Error('Choose a room before sending a message.');
   if (typeof text !== 'string') throw new Error('Message text is invalid.');
   if (!Array.isArray(attachments)) throw new Error('Message attachments are invalid.');
-  if (!text.trim() && !attachments.length) throw new Error('Write a message or add an attachment before sending.');
+  if (!text.trim() && !attachments.length && !audio?.audioUrl) throw new Error('Write a message or add an attachment before sending.');
   if (text.trim().length > 2000) throw new Error('Messages are limited to 2,000 characters.');
   if (attachments.length > 4) throw new Error('You can send up to four attachments at once.');
+  if (audio && (!audio.audioUrl || !Number.isFinite(Number(audio.durationSec)))) throw new Error('The voice message is invalid.');
+  if (audio && Number(audio.fileSize) > 5 * 1024 * 1024) throw new Error('Voice messages are limited to 5 MB.');
 }
 
 export function messageWriteError(error) {
@@ -97,7 +105,7 @@ export function messageWriteError(error) {
   return error?.message || 'Failed to send message. Please try again.';
 }
 
-export function createOptimisticMessage({ roomId, author, text, attachments = [], replyTo = null }) {
+export function createOptimisticMessage({ roomId, author, text, attachments = [], replyTo = null, audio = null }) {
   const clientMessageId = createClientMessageId();
   return {
     id: `local-${clientMessageId}`,
@@ -115,6 +123,12 @@ export function createOptimisticMessage({ roomId, author, text, attachments = []
     attachments,
     replyTo: serializeReply(replyTo),
     seenBy: [author.uid],
+    ...(audio ? {
+      type: 'audio',
+      audioUrl: audio.audioUrl,
+      durationSec: audio.durationSec,
+      fileSize: audio.fileSize,
+    } : {}),
     ...(roomId ? { pinned: false } : {}),
     editedAt: null,
     deletedAt: null,
@@ -155,8 +169,8 @@ export function watchRoomMessages(roomId, callback, count = 100, onError = conso
 
 const messageWrites = new Map();
 
-export async function sendMessage({ roomId, author, text, attachments = [], replyTo = null, clientMessageId = createClientMessageId() }) {
-  validateOutgoingMessage({ roomId, author, text, attachments });
+export async function sendMessage({ roomId, author, text, attachments = [], replyTo = null, audio = null, clientMessageId = createClientMessageId() }) {
+  validateOutgoingMessage({ roomId, author, text, attachments, audio });
   if (messageWrites.has(clientMessageId)) return messageWrites.get(clientMessageId);
 
   const write = (async () => {
@@ -166,7 +180,7 @@ export async function sendMessage({ roomId, author, text, attachments = [], repl
       const messageRef = doc(db, 'rooms', roomId, 'messages', clientMessageId);
       await setDoc(
         messageRef,
-        messageData({ roomId, author, text, attachments, replyTo, clientMessageId }),
+        messageData({ roomId, author, text, attachments, replyTo, clientMessageId, audio }),
         { merge: true },
       );
       // Room messages are the only XP source. Never decrement on deletion.
@@ -289,8 +303,8 @@ export function findOrCreatePrivateChat(currentUser, otherUser) {
   return request;
 }
 
-export async function sendPrivateMessage({ chatId, author, text, attachments = [], replyTo = null, clientMessageId = createClientMessageId() }) {
-  validateOutgoingMessage({ author, text, attachments });
+export async function sendPrivateMessage({ chatId, author, text, attachments = [], replyTo = null, audio = null, clientMessageId = createClientMessageId() }) {
+  validateOutgoingMessage({ author, text, attachments, audio });
   if (!chatId) throw new Error('Choose a conversation before sending a message.');
   if (messageWrites.has(clientMessageId)) return messageWrites.get(clientMessageId);
 
@@ -299,9 +313,9 @@ export async function sendPrivateMessage({ chatId, author, text, attachments = [
       const batch = writeBatch(db);
       // Deterministic message ids keep retries and rapid double-taps idempotent.
       const messageRef = doc(db, 'dms', chatId, 'messages', clientMessageId);
-      batch.set(messageRef, messageData({ author, text, attachments, replyTo, clientMessageId }), { merge: true });
+      batch.set(messageRef, messageData({ author, text, attachments, replyTo, clientMessageId, audio }), { merge: true });
       batch.update(doc(db, 'dms', chatId), {
-        lastMessage: text.trim() || `${attachments.length} attachment`,
+        lastMessage: text.trim() || (audio ? 'Voice message' : `${attachments.length} attachment`),
         updatedAt: serverTimestamp(),
       });
       await batch.commit();

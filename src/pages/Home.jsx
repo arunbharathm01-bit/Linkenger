@@ -12,7 +12,7 @@ export default function Home() {
   return (
     <div className="space-y-6">
       <section className="glass rounded-3xl p-6">
-        <p className="text-sm text-brand-400">Welcome, @{user?.username}</p>
+        <p className="text-sm text-brand-400">Welcome, {user?.username || user?.displayName}</p>
         <h1 className="mt-2 text-3xl font-black text-white">Jump into a room or catch up with friends.</h1>
         <div className="mt-5 flex flex-wrap gap-3">
           <Link to="/app/chat/main"><Button icon={MessageCircle}>Open Main Room</Button></Link>

@@ -39,7 +39,7 @@ export default function GifPicker({ onConfirm, onClose }) {
 
   async function load(nextOffset = 0, append = false, term = query) {
     if (!GIPHY_API_KEY) {
-      setError('Add VITE_GIPHY_API_KEY to enable GIF search.');
+      setError('Kindly contact the admin.');
       return;
     }
     setLoading(true);

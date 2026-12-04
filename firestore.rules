@@ -476,7 +476,8 @@ service cloud.firestore {
           'roomId', 'uid', 'username', 'avatar', 'role', 'authorId',
           'authorName', 'authorPhoto', 'authorRole', 'text', 'attachments',
           'replyTo', 'reactions', 'seenBy', 'pinned', 'editedAt', 'deletedAt',
-          'clientMessageId', 'createdAt', 'expiresAt'
+          'clientMessageId', 'createdAt', 'expiresAt', 'type', 'audioUrl',
+          'durationSec', 'fileSize'
         ])
         && isValidUid(request.resource.data.authorId)
         && request.resource.data.authorName is string
@@ -486,6 +487,21 @@ service cloud.firestore {
         && request.resource.data.text is string
         && request.resource.data.text.size() <= 2000
         && hasValidMessageAttachments()
+        && (!('type' in request.resource.data)
+          || (request.resource.data.type == 'audio'
+            && 'audioUrl' in request.resource.data
+            && 'durationSec' in request.resource.data
+            && 'fileSize' in request.resource.data))
+        && (!('audioUrl' in request.resource.data)
+          || isValidUrlOrEmpty(request.resource.data.audioUrl, 2048))
+        && (!('durationSec' in request.resource.data)
+          || (request.resource.data.durationSec is number
+            && request.resource.data.durationSec >= 0
+            && request.resource.data.durationSec <= 300))
+        && (!('fileSize' in request.resource.data)
+          || (request.resource.data.fileSize is number
+            && request.resource.data.fileSize >= 0
+            && request.resource.data.fileSize <= 5242880))
         && isValidReply()
         && hasValidMessageAliases()
         && (!('reactions' in request.resource.data)

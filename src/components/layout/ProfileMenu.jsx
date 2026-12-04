@@ -62,11 +62,11 @@ export default function ProfileMenu() {
   return (
     <>
       <Dropdown
-        trigger={<span className="grid h-9 w-9 place-items-center"><Avatar src={user?.photoURL} name={user?.displayName} status={status} size="sm" /></span>}
+        trigger={<span className="grid h-9 w-9 place-items-center"><Avatar src={user?.photoURL} name={user?.username || user?.displayName} status={status} size="sm" /></span>}
         panelClassName="w-[min(18rem,calc(100vw-1rem))]"
       >
         <button type="button" onClick={() => setProfileOpen(true)} className="mb-2 flex w-full items-center gap-3 rounded-xl border border-[#262626] bg-[#1f1f1f] p-2.5 text-left transition hover:border-[#29b6f6]/40">
-          <Avatar src={user?.photoURL} name={user?.displayName || user?.username} status={status} size="md" />
+          <Avatar src={user?.photoURL} name={user?.username || user?.displayName} status={status} size="md" />
           <span className="min-w-0 flex-1">
             <span className="flex items-center gap-1.5">
               <span className="truncate text-sm font-bold text-white">{user?.username || user?.displayName || 'Member'}</span>
@@ -104,7 +104,6 @@ export default function ProfileMenu() {
               <p className="mt-1 text-2xl font-black text-amber-300">● {user?.gold || 0}</p>
             </div>
           </div>
-          <p className="rounded-xl border border-[#262626] bg-[#1c1c1c] px-3 py-2.5 text-xs leading-5 text-[#8e8e8e]">Stay active while online to earn +1 diamond and +10 gold every minute. Rewards pause automatically when you go offline or become inactive.</p>
         </div>
       </Modal>
     </>
