@@ -9,6 +9,7 @@ import Badge from '../common/Badge.jsx';
 import Dropdown from '../common/Dropdown.jsx';
 import Modal from '../common/Modal.jsx';
 import ProfileModal from '../chat/ProfileModal.jsx';
+import EditProfileModal from '../profile/EditProfileModal.jsx';
 import LevelInfoModal from '../profile/LevelInfoModal.jsx';
 import { notify } from '../common/Toast';
 
@@ -17,6 +18,7 @@ const itemClass = 'flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-le
 export default function ProfileMenu() {
   const { user } = useAuth();
   const [profileOpen, setProfileOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
   const [levelOpen, setLevelOpen] = useState(false);
   const [walletOpen, setWalletOpen] = useState(false);
   const [installPrompt, setInstallPrompt] = useState(null);
@@ -83,7 +85,7 @@ export default function ProfileMenu() {
         <div className="space-y-0.5">
           <button type="button" onClick={() => setLevelOpen(true)} className={itemClass}><Star size={17} className="text-[#29b6f6]" />Level info</button>
           <button type="button" onClick={() => setWalletOpen(true)} className={`${itemClass} justify-between`}><span className="flex items-center gap-3"><Wallet size={17} className="text-[#29b6f6]" />Wallet</span><ChevronRight size={15} className="text-[#8e8e8e]" /></button>
-          <Link to="/app/profile/edit" className={itemClass}><Pencil size={17} className="text-[#29b6f6]" />Edit profile</Link>
+          <button type="button" onClick={() => setEditOpen(true)} className={itemClass}><Pencil size={17} className="text-[#29b6f6]" />Edit profile</button>
           <Link to="/app/settings" className={itemClass}><Settings size={17} className="text-[#29b6f6]" />Settings</Link>
           <button type="button" onClick={handleInstall} className={itemClass}><Download size={17} className="text-[#29b6f6]" />Add to home screen</button>
           <button type="button" onClick={handleLogout} className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium text-rose-300 transition hover:bg-rose-500/10"><LogOut size={17} className="text-rose-300" />Logout</button>
@@ -91,6 +93,7 @@ export default function ProfileMenu() {
       </Dropdown>
 
       <ProfileModal open={profileOpen} user={user} onClose={() => setProfileOpen(false)} />
+      <EditProfileModal open={editOpen} user={user} onClose={() => setEditOpen(false)} />
       <LevelInfoModal open={levelOpen} onClose={() => setLevelOpen(false)} user={user} />
       <Modal open={walletOpen} onClose={() => setWalletOpen(false)} title="Wallet">
         <div className="space-y-3">

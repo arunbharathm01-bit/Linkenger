@@ -16,6 +16,17 @@ const schema = z.object({
   theme: z.string(),
 });
 
+const IMAGE_ACCEPT = 'image/jpeg,image/png,image/webp,image/gif,image/*';
+
+function acceptImage(file, label) {
+  if (!file) return null;
+  if (!file.type?.startsWith('image/')) {
+    notify.error(`${label} must be an image file.`);
+    return null;
+  }
+  return file;
+}
+
 export default function EditProfile() {
   const { user } = useAuth();
   const [avatar, setAvatar] = useState(null);
@@ -45,8 +56,8 @@ export default function EditProfile() {
     <div className="glass mx-auto max-w-2xl rounded-3xl p-6">
       <h1 className="text-2xl font-bold text-white">Edit Profile</h1>
       <form onSubmit={handleSubmit(submit)} className="mt-6 space-y-4">
-        <Input label="Avatar" type="file" accept="image/*" onChange={(event) => setAvatar(event.target.files?.[0])} />
-        <Input label="Cover image" type="file" accept="image/*" onChange={(event) => setCover(event.target.files?.[0])} />
+        <Input label="Avatar" type="file" accept={IMAGE_ACCEPT} onChange={(event) => setAvatar(acceptImage(event.target.files?.[0], 'Avatar'))} />
+        <Input label="Cover image" type="file" accept={IMAGE_ACCEPT} onChange={(event) => setCover(acceptImage(event.target.files?.[0], 'Cover image'))} />
         <Input label="Username" error={errors.username?.message} {...register('username')} />
         <label className="block space-y-2"><span className="text-sm font-medium text-slate-300">Bio</span><textarea className="field min-h-28" {...register('bio')} /></label>
         <Input label="Country" error={errors.country?.message} {...register('country')} />

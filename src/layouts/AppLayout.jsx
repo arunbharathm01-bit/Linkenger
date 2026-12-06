@@ -1,13 +1,16 @@
 import { useCallback, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { useAuth } from '../contexts/AuthContext.jsx';
 import Sidebar from '../components/layout/Sidebar.jsx';
 import Navbar from '../components/layout/Navbar.jsx';
 import RoomListDrawer from '../components/rooms/RoomListDrawer.jsx';
 import NewsDrawer from '../components/news/NewsDrawer.jsx';
 import RulesDrawer from '../components/community/RulesDrawer.jsx';
 import { MAIN_ROOM_ID } from '../services/roomService';
+import { rememberPrivateThread } from '../lib/privateThreads';
 
 export default function AppLayout() {
+  const { user } = useAuth();
   const [open, setOpen] = useState(false);
   const [drawer, setDrawer] = useState(null);
   const [directMessage, setDirectMessage] = useState(null);
@@ -20,13 +23,14 @@ export default function AppLayout() {
 
   const openDirectMessage = useCallback((message) => {
     if (!message?.chatId) return;
+    rememberPrivateThread(user?.uid, { id: message.chatId, contact: message.contact });
     setDirectMessage(message);
     setDmMinimized(false);
     setDmUnread(false);
     // The conversation panel lives above the room composer, so make sure the
     // chat page is mounted even when the message was opened from another page.
     if (!location.pathname.startsWith('/app/chat')) navigate(`/app/chat/${MAIN_ROOM_ID}`);
-  }, [location.pathname, navigate]);
+  }, [location.pathname, navigate, user?.uid]);
 
   const closeDirectMessage = useCallback(() => {
     setDirectMessage(null);

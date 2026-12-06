@@ -159,25 +159,25 @@ export default function PublicChat() {
         <div
           ref={scrollRef}
           onScroll={handleScroll}
-          className={`min-h-0 flex-1 overflow-y-auto pb-2 ${scrolling ? '' : 'scrollbar-idle'}`}
+          className={`flex min-h-0 flex-1 flex-col overflow-y-auto pb-2 ${scrolling ? '' : 'scrollbar-idle'}`}
         >
-          {messageError ? <div className="mx-3 mt-3 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-sm text-rose-200">{messageError}</div> : null}
-          {room?.pinnedMessages?.length ? <div className="mx-3 mt-3 rounded-lg border border-[#29b6f6]/20 bg-[#29b6f6]/10 px-3 py-2 text-sm text-[#9bdcff]">Pinned messages available in room settings.</div> : null}
-          {!filtered.length ? (
-            <div className="grid h-full min-h-[240px] place-items-center px-6 text-center">
-              <div>
-                <p className="text-lg font-semibold text-[#f0f0f0]">No messages yet</p>
-                <p className="mt-1 text-sm text-[#8e8e8e]">Be the first to say hello in #Lobby.</p>
+          <div className="mt-auto flex flex-col">
+            {messageError ? <div className="mx-3 mt-3 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-sm text-rose-200">{messageError}</div> : null}
+            {room?.pinnedMessages?.length ? <div className="mx-3 mt-3 rounded-lg border border-[#29b6f6]/20 bg-[#29b6f6]/10 px-3 py-2 text-sm text-[#9bdcff]">Pinned messages available in room settings.</div> : null}
+            {!filtered.length ? (
+              <div className="grid min-h-[240px] place-items-center px-6 text-center">
+                <div>
+                  <p className="text-lg font-semibold text-[#f0f0f0]">No messages yet</p>
+                  <p className="mt-1 text-sm text-[#8e8e8e]">Be the first to say hello in #Lobby.</p>
+                </div>
               </div>
-            </div>
-          ) : null}
-          {filtered.map((message, index) => {
-            const currentDate = message.createdAt?.toDate?.().toDateString();
-            const previousDate = filtered[index - 1]?.createdAt?.toDate?.().toDateString();
-            return <div key={message.id}>{currentDate && currentDate !== previousDate ? <div className="my-3 text-center text-[11px] text-[#8e8e8e]">{currentDate}</div> : null}<MessageCard message={message} onReply={setReplyTo} onProfile={setProfileUser} /></div>;
-          })}
-          {typingUsers.length ? <div className="px-4 py-2 text-xs text-[#8e8e8e]">{typingUsers.map((item) => item.username).join(', ')} typing...</div> : null}
-          <div ref={bottomRef} />
+            ) : null}
+            {filtered.map((message) => (
+              <div key={message.id}><MessageCard message={message} onReply={setReplyTo} onProfile={setProfileUser} /></div>
+            ))}
+            {typingUsers.length ? <div className="px-4 py-2 text-xs text-[#8e8e8e]">{typingUsers.map((item) => item.username).join(', ')} typing...</div> : null}
+            <div ref={bottomRef} />
+          </div>
         </div>
         {directMessage ? (
           <InlineDirectMessage

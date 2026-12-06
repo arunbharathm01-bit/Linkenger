@@ -36,6 +36,14 @@ export async function markNotificationRead(id) {
   await updateDoc(doc(db, 'notifications', id), { read: true, readAt: serverTimestamp() });
 }
 
+export async function clearNotifications(items = []) {
+  const ids = [...new Set(items.map((item) => item?.id).filter(Boolean))];
+  if (!ids.length) return;
+  const batch = writeBatch(db);
+  ids.forEach((id) => batch.delete(doc(db, 'notifications', id)));
+  await batch.commit();
+}
+
 export async function sendFriendRequest(from, to) {
   if (!from?.uid || !to || from.uid === to) throw new Error('Choose another user to send a friend request.');
 

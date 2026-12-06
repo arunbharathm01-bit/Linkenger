@@ -7,6 +7,7 @@ import {
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
+  updateEmail,
   updateProfile as updateAuthProfile,
 } from 'firebase/auth';
 import { auth, googleProvider } from '../lib/firebase';
@@ -57,6 +58,16 @@ export async function loginWithEmail({ email, password }) {
 
 export function resetPassword(email) {
   return sendPasswordResetEmail(auth, email);
+}
+
+export async function changeEmail(email) {
+  if (!auth.currentUser) throw new Error('You must be signed in to change your email.');
+  await updateEmail(auth.currentUser, email);
+}
+
+export async function deleteAccount() {
+  if (!auth.currentUser) throw new Error('You must be signed in to delete this account.');
+  await deleteUser(auth.currentUser);
 }
 
 export async function logout(uid) {

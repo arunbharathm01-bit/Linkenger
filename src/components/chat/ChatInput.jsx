@@ -346,7 +346,7 @@ export default function ChatInput({ roomId, user, disabled, active = true, place
             <Button type="submit" isLoading={isSubmitting} disabled={disabled || isSubmitting} className="h-10 w-10 shrink-0 rounded-full px-0" aria-label="Send"><Send size={18} /></Button>
           </>
         )}
-        <input ref={fileRef} type="file" accept="image/*" multiple hidden disabled={disabled || isSubmitting || Boolean(editing)} onChange={(event) => { if (addImages(event.target.files)) setUploadOpen(false); event.target.value = ''; }} />
+        <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/*" multiple hidden disabled={disabled || isSubmitting || Boolean(editing)} onChange={(event) => { if (addImages(event.target.files)) setUploadOpen(false); event.target.value = ''; }} />
       </div>
     </form>
   );

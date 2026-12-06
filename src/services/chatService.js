@@ -5,6 +5,7 @@ import {
   doc,
   getDoc,
   deleteDoc,
+  getDocs,
   limit,
   onSnapshot,
   orderBy,
@@ -219,6 +220,25 @@ export async function markPrivateMessageSeen(chatId, messageId, uid) {
   await updateDoc(doc(db, 'dms', chatId, 'messages', messageId), {
     seenBy: arrayUnion(uid),
   });
+}
+
+export async function markPrivateChatRead(chatId, uid, count = 50) {
+  if (!chatId || !uid) return;
+  const snapshot = await getDocs(query(
+    collection(db, 'dms', chatId, 'messages'),
+    orderBy('createdAt', 'desc'),
+    limit(count),
+  ));
+  const batch = writeBatch(db);
+  let pending = 0;
+  snapshot.docs.forEach((item) => {
+    const message = item.data();
+    if ((message.uid || message.authorId) !== uid && !message.seenBy?.includes(uid)) {
+      batch.update(item.ref, { seenBy: arrayUnion(uid) });
+      pending += 1;
+    }
+  });
+  if (pending) await batch.commit();
 }
 
 export async function setTyping(roomId, uid, profile, isTyping) {

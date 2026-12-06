@@ -32,7 +32,7 @@ export default function RoomSettings() {
         <Input label="Name" {...register('name')} />
         <label className="block space-y-2"><span className="text-sm font-medium text-slate-300">Description</span><textarea className="field min-h-28" {...register('description')} /></label>
         <label className="block space-y-2"><span className="text-sm font-medium text-slate-300">Visibility</span><select className="field" {...register('visibility')}><option value="public">Public</option><option value="private">Private</option></select></label>
-        <Input label="Room banner" type="file" accept="image/*" onChange={(event) => setFile(event.target.files?.[0])} />
+        <Input label="Room banner" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/*" onChange={(event) => { const next = event.target.files?.[0]; if (next && !next.type?.startsWith('image/')) { notify.error('Please select an image file.'); setFile(null); return; } setFile(next); }} />
         <Button isLoading={isSubmitting}>Save</Button>
       </form>
     </div>

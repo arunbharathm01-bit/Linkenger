@@ -1,8 +1,9 @@
-import { Link, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import Avatar from '../components/common/Avatar.jsx';
 import Badge from '../components/common/Badge.jsx';
 import Button from '../components/common/Button.jsx';
+import EditProfileModal from '../components/profile/EditProfileModal.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { presenceStatus } from '../lib/presence';
 import { watchPublicUser } from '../services/userService';
@@ -11,6 +12,7 @@ export default function Profile() {
   const { uid } = useParams();
   const { user } = useAuth();
   const [profile, setProfile] = useState(user);
+  const [editOpen, setEditOpen] = useState(false);
   const targetUid = uid || user?.uid;
 
   useEffect(() => {
@@ -32,7 +34,7 @@ export default function Profile() {
             <p className="text-slate-400">{profile?.country || 'Earth'}</p>
           </div>
         </div>
-        {targetUid === user.uid ? <Link to="/app/profile/edit"><Button>Edit Profile</Button></Link> : null}
+        {targetUid === user.uid ? <Button onClick={() => setEditOpen(true)}>Edit Profile</Button> : null}
       </div>
       <p className="mt-4 max-w-3xl text-slate-300">{profile?.bio}</p>
       <div className="mt-4 flex flex-wrap gap-2">
@@ -41,6 +43,7 @@ export default function Profile() {
         <Badge tone="slate">{profile?.friends?.length ?? '—'} friends</Badge>
         <Badge tone="slate">{profile?.rooms?.length ?? '—'} rooms</Badge>
       </div>
+      <EditProfileModal open={editOpen} user={user} onClose={() => setEditOpen(false)} />
     </div>
   );
 }
